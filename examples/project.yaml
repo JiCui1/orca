@@ -1,0 +1,61 @@
+# Example: ~/.orca/projects/my-app.yaml for a Laravel + Vue project.
+# `orca project add` generates this file; edit it, then run
+# `orca project confirm-tests my-app` (required again after every edit
+# to the verification section or the watched files).
+
+name: my-app
+repository: ~/Sites/my-app
+base_branch: develop
+remote: origin
+default_agent: opencode
+max_concurrency: 1
+# model: openai/gpt-5.6-terra      # per-project model override
+
+verification:
+  # auto:   orca runs these commands itself after each agent run
+  #         (needs `orca project confirm-tests` once). Use when tests use a
+  #         separate test DB (.env.testing / phpunit.xml) or no DB at all.
+  # manual: tests run only when you say so per task (`orca verify T12`), or
+  #         you send the task to review without them (`orca skip-verify T12`).
+  #         `orca project add` picks manual for Laravel apps without a test DB.
+  mode: auto
+  # true: one task of this project verifies at a time (shared test DB).
+  # false: verify tasks in parallel (tests that don't touch a database).
+  exclusive: true
+  # Run in the task worktree, in order; the first failure stops.
+  # Strings run via /bin/sh; use {cmd, args} to avoid the shell.
+  commands:
+    - php artisan test
+    - { cmd: npm, args: [run, build] }
+  # Forced into the environment of verification, approved commands and the agent.
+  # Point tests at a dedicated test database here if phpunit.xml does not.
+  env:
+    DB_DATABASE: my_app_testing
+  timeout_minutes: 20
+  # Files whose content decides what tests touch. If any changes, re-confirm.
+  watch_files: [phpunit.xml, .env.testing, tests/Pest.php]
+
+workspace:
+  # Copied from the main checkout into each new worktree (gitignored things
+  # the app needs). Files are copied; directories like vendor/node_modules
+  # are cloned copy-on-write (APFS `cp -c`: seconds, almost no disk) as real
+  # directories, never symlinks (PHP would autoload the main checkout's
+  # code through a symlinked vendor/). Directories must be gitignored.
+  # `orca project add` / `scan` fill this in from what exists.
+  copy_files: [.env.testing, .env, vendor, node_modules, public/build]
+  # Run once per new worktree before the agent starts. Usually unnecessary
+  # when vendor/node_modules are copied above.
+  setup_commands: []
+  # Work in the main checkout when it is free (clean, on the base branch, up
+  # to date, no other task in it) instead of a worktree: nothing to copy and
+  # your local site shows the change. Leftovers are stashed, never discarded.
+  use_main_checkout: true
+
+policy:
+  # Extra commands the agent may run without asking (wildcards with *).
+  allow:
+    - composer dump-autoload
+    - npm run lint*
+  # Extra commands that are always refused.
+  deny:
+    - php artisan migrate*
