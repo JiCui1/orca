@@ -1,4 +1,4 @@
-// Intake rows (migration 019): one per version of a tracker item orca looked at.
+// Intake rows (migrations 019, 025): one per version of a tracker item orca looked at.
 
 import { camelRow, type Db, now } from './database.ts';
 
@@ -17,6 +17,8 @@ export interface IntakeItem {
   reasons: string;
   draftJson: string | null;
   question: string | null;
+  /** JSON ContextNote[]: what intake found in brain (untrusted), or null. */
+  contextJson: string | null;
   taskId: number | null;
   /** superseded: a newer version of the same tracker item replaced this open draft or question. */
   status: 'open' | 'approved' | 'dismissed' | 'done' | 'superseded';
@@ -28,9 +30,9 @@ export function insertIntake(db: Db, i: Omit<IntakeItem, 'id' | 'status' | 'crea
   db.prepare("UPDATE intake_items SET status = 'superseded' WHERE item_id = ? AND source = ? AND status = 'open' AND outcome IN ('draft', 'ask')").run(i.itemId, i.source);
   const row = db
     .prepare(
-      'INSERT INTO intake_items (item_id, item_updated, source, title, url, project, outcome, reasons, draft_json, question, task_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *',
+      'INSERT INTO intake_items (item_id, item_updated, source, title, url, project, outcome, reasons, draft_json, question, context_json, task_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *',
     )
-    .get(i.itemId, i.itemUpdated, i.source, i.title, i.url, i.project, i.outcome, i.reasons, i.draftJson, i.question, i.taskId, i.outcome === 'started' ? 'done' : 'open', now());
+    .get(i.itemId, i.itemUpdated, i.source, i.title, i.url, i.project, i.outcome, i.reasons, i.draftJson, i.question, i.contextJson, i.taskId, i.outcome === 'started' ? 'done' : 'open', now());
   return camelRow<IntakeItem>(row);
 }
 

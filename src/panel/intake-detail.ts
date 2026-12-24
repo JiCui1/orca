@@ -1,9 +1,10 @@
 // The expanded intake row in `orca panel` (⏎ on an I<n> row): the whole
-// question or drafted task, why intake decided so, and the ticket's own
-// text. Ticket text and drafts are untrusted data: shown, never acted on.
+// question or drafted task, the context intake gathered from brain, why
+// intake decided so, and the ticket's own text. Ticket text and drafts are untrusted data: shown, never acted on.
 
 import { Box, Text } from 'ink';
 import { createElement as h, type ReactNode } from 'react';
+import type { ContextNote } from '../actions/intake-model.ts';
 import { ticketBody } from '../actions/triage.ts';
 import { getIntake, type IntakeItem } from '../db/intake.ts';
 import type { OrcaContext } from '../scheduler/context.ts';
@@ -13,6 +14,8 @@ export interface IntakeDetail {
   intake: IntakeItem;
   draft: { title: string; description: string; checks: { text: string }[]; scope: string[]; warnings: string[] } | null;
   reasons: string[];
+  /** What intake found in brain (added to the task as background). */
+  context: ContextNote[];
   ticket: string | null;
 }
 
@@ -22,6 +25,7 @@ export function buildIntakeDetail(ctx: OrcaContext, id: number): IntakeDetail {
     intake: i,
     draft: i.draftJson ? (JSON.parse(i.draftJson) as IntakeDetail['draft']) : null,
     reasons: JSON.parse(i.reasons || '[]') as string[],
+    context: i.contextJson ? (JSON.parse(i.contextJson) as ContextNote[]) : [],
     ticket: ticketBody(ctx, i.itemId),
   };
 }
@@ -60,6 +64,13 @@ export function intakeDetailLines(d: IntakeDetail, width: number): Line[] {
     }
     if (d.draft.scope.length) para('scope', `scope: ${d.draft.scope.join(', ')}`, MUTED);
     d.draft.warnings.forEach((w, n) => para(`w${n}-`, `! ${w}`, '#ffd75f'));
+  }
+  if (d.context.length) {
+    section('cx', `CONTEXT FOUND (${d.context.length}${d.draft ? ', added to the task' : ''})`);
+    d.context.forEach((c, n) => {
+      para(`cx${n}-`, `• ${c.ref}: ${c.note}`);
+      if (c.url) para(`cxu${n}-`, c.url, MUTED, '  ');
+    });
   }
   if (d.reasons.length) {
     section('why', 'WHY');

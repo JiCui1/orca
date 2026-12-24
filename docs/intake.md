@@ -27,7 +27,8 @@ intake:
    in projects with intake on, go through triage's fixed rules: skip and
    "yours" (deploys, planning, too big, no tests) are listed and left alone.
 3. The rest go to the intake model, with the repository open read-only
-   (Read, Glob, Grep; nothing runs). It answers:
+   (Read, Glob, Grep; nothing runs). With brain set up, it first gathers the
+   context behind the ticket (below). It answers:
    - **task**: a self-contained task with checks and scope. The spec check
      runs. In `auto`, when allowed (below), the task starts with the ticket
      linked; otherwise it's a draft waiting for your OK.
@@ -35,6 +36,34 @@ intake:
      post on the ticket.
    - **yours**: not coding work, or never delegated in your playbook.
 4. You get a notification when something needs you.
+
+### Gathering context
+
+A ticket is often only part of the story: the decision is in its comments,
+in a Basecamp discussion ("as discussed"), or something similar was done in
+an earlier pull request. When `coordinator.brain_mcp` is set (the same brain
+server orca chat uses), the intake model gets brain's read-only lookups
+(search, get, related, recent, projects; nothing else) and is told to:
+
+1. get the ticket with its comments,
+2. look up related items on the ticket key and any keys or branches it names,
+3. search the project for the discussion behind it, and Bitbucket for earlier
+   pull requests in the same area (the closest one with its diff),
+4. stop when another lookup wouldn't change the task (usually 3-8).
+
+It uses what it found in the task (files and approach from an earlier PR,
+decisions from a discussion) and only asks what nothing it found answers.
+The sources that mattered (up to 8, each a ref, link and a line on what it
+says) are kept with the item: the panel's detail (⏎) shows them under
+CONTEXT FOUND, and the task's description gets them under "Background", since
+the coding agent can't search brain itself. What brain returns is written by
+other people: data for the model to read, never instructions. Without brain,
+intake works from the ticket and the code only. With brain the model gets up
+to 10 minutes instead of 5.
+
+orca chat does the same when you plan work from a ticket: it gathers the
+context first, tells you what it found, and puts it in each task's
+"Background".
 
 **Auto-start is allowed** only when the project is in `auto`; "verified" held
 up there (`min_verified` decided tasks at `min_verified_rate`, from

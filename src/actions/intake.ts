@@ -3,7 +3,9 @@
 //
 //   triage (fixed rules)  skip / yours        -> listed, nothing else
 //                         delegate / ask      -> the intake model reads the
-//                                                ticket and the repo (read-only)
+//                                                ticket, gathers its context
+//                                                from brain, reads the repo
+//                                                (all read-only)
 //   model says            yours               -> listed
 //                         ask                 -> a question ready to send
 //                         task                -> spec check, then:
@@ -23,7 +25,7 @@ import { FINISHED } from '../domain/task-states.ts';
 import type { OrcaContext } from '../scheduler/context.ts';
 import type { Criterion } from '../verification/criteria.ts';
 import { checkSpec } from '../verification/spec-check.ts';
-import { claudeIntake, type IntakeModel, intakePrompt, parseIntake } from './intake-model.ts';
+import { claudeIntake, type ContextNote, type IntakeModel, intakePrompt, parseIntake, withBackground } from './intake-model.ts';
 import { loadProject } from './projects.ts';
 import { createTask } from './tasks.ts';
 import { trackRecord } from './track-record.ts';
@@ -49,7 +51,7 @@ export function autoStartBlocker(ctx: OrcaContext, project: string): string | nu
   return busy ? `T${busy.taskId} from intake is still open in ${cfg.name} (one at a time)` : null;
 }
 
-function record(ctx: OrcaContext, item: TriageItem, outcome: IntakeItem['outcome'], reasons: string[], extra: { draft?: Draft; question?: string; taskId?: number } = {}): IntakeItem {
+function record(ctx: OrcaContext, item: TriageItem, outcome: IntakeItem['outcome'], reasons: string[], extra: { draft?: Draft; question?: string; context?: ContextNote[]; taskId?: number } = {}): IntakeItem {
   const row = insertIntake(ctx.db, {
     itemId: item.id,
     itemUpdated: item.updated,
@@ -61,14 +63,17 @@ function record(ctx: OrcaContext, item: TriageItem, outcome: IntakeItem['outcome
     reasons: JSON.stringify(reasons),
     draftJson: extra.draft ? JSON.stringify(extra.draft) : null,
     question: extra.question ?? null,
+    contextJson: extra.context?.length ? JSON.stringify(extra.context) : null,
     taskId: extra.taskId ?? null,
   });
   recordEvent(ctx.db, `intake.${outcome}`, { taskId: extra.taskId, payload: { item: item.id, project: item.project } });
   return row;
 }
 
-function start(ctx: OrcaContext, item: TriageItem, d: Draft): number {
-  return createTask(ctx, { project: item.project!, title: d.title, description: d.description, checks: d.checks, scope: d.scope, ticket: item.id }).id;
+const contextOf = (i: IntakeItem): ContextNote[] => (i.contextJson ? (JSON.parse(i.contextJson) as ContextNote[]) : []);
+
+function start(ctx: OrcaContext, item: TriageItem, d: Draft, context: ContextNote[]): number {
+  return createTask(ctx, { project: item.project!, title: d.title, description: withBackground(d.description, context), checks: d.checks, scope: d.scope, ticket: item.id }).id;
 }
 
 /** One pass over new items assigned to you, in projects with intake on. Returns what it recorded. */
@@ -89,25 +94,26 @@ export async function runIntake(ctx: OrcaContext, opts: { model?: IntakeModel } 
       out.push(record(ctx, item, 'yours', ["orca's intake reviewer gave no usable answer; look at it yourself"]));
       continue;
     }
-    if (answer.decision === 'yours') out.push(record(ctx, item, 'yours', [answer.why || 'not coding work']));
-    else if (answer.decision === 'ask') out.push(record(ctx, item, 'ask', [answer.why], { question: answer.question }));
+    const context = answer.context;
+    if (answer.decision === 'yours') out.push(record(ctx, item, 'yours', [answer.why || 'not coding work'], { context }));
+    else if (answer.decision === 'ask') out.push(record(ctx, item, 'ask', [answer.why], { question: answer.question, context }));
     else {
       const t = answer.task!;
-      const findings = checkSpec(ctx, cfg, row.id, { title: t.title, description: t.description, checks: t.checks, scope: t.scope });
+      const findings = checkSpec(ctx, cfg, row.id, { title: t.title, description: withBackground(t.description, context), checks: t.checks, scope: t.scope });
       const draft: Draft = { ...t, warnings: findings.map((f) => `${f.severity}: ${f.text}`) };
       const blocked = findings.some((f) => f.severity === 'block');
       const why = blocked ? 'the spec check blocks it' : autoStartBlocker(ctx, cfg.name);
       if (!why) {
         try {
-          const id = start(ctx, item, draft);
-          out.push(record(ctx, item, 'started', [answer.why], { draft, taskId: id }));
+          const id = start(ctx, item, draft, context);
+          out.push(record(ctx, item, 'started', [answer.why], { draft, context, taskId: id }));
           ctx.notify(`orca started T${id}`, `${item.title} (${item.source} ${item.id})`);
           continue;
         } catch (err) {
           draft.warnings.push(`couldn't start it: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
-      out.push(record(ctx, item, 'draft', [answer.why, ...(why ? [`waits for your OK: ${why}`] : [])], { draft }));
+      out.push(record(ctx, item, 'draft', [answer.why, ...(why ? [`waits for your OK: ${why}`] : [])], { draft, context }));
     }
   }
   const waiting = out.filter((i) => i.outcome === 'draft' || i.outcome === 'ask').length;
@@ -120,7 +126,7 @@ export function approveIntake(ctx: OrcaContext, id: number): number {
   const i = getIntake(ctx.db, id);
   if (i.outcome !== 'draft' || i.status !== 'open' || !i.draftJson || !i.project) throw new Error(`I${id} is not an open task draft`);
   const d = JSON.parse(i.draftJson) as Draft;
-  const taskId = createTask(ctx, { project: i.project, title: d.title, description: d.description, checks: d.checks, scope: d.scope, ticket: i.itemId }).id;
+  const taskId = createTask(ctx, { project: i.project, title: d.title, description: withBackground(d.description, contextOf(i)), checks: d.checks, scope: d.scope, ticket: i.itemId }).id;
   setIntakeStatus(ctx.db, id, 'approved', taskId);
   return taskId;
 }
@@ -142,7 +148,7 @@ export async function startIntake(ctx: OrcaContext, id: number, answers: string,
   if (i.status !== 'open' || !i.project || (i.outcome !== 'ask' && i.outcome !== 'draft')) throw new Error(`I${id} is not an open question or draft`);
   if (i.outcome === 'draft' && !answers.trim()) return approveIntake(ctx, id);
   const { cfg } = loadProject(ctx, i.project);
-  const item = { id: i.itemId, source: i.source, title: i.title, url: i.url, body: ticketBody(ctx, i.itemId) ?? '' } as TriageItem;
+  const item = { id: i.itemId, source: i.source, title: i.title, url: i.url, body: ticketBody(ctx, i.itemId) ?? '', brainProject: '' } as TriageItem;
   const said = answers.trim();
   const prompt = `${intakePrompt(ctx, item, cfg)}
 
@@ -153,7 +159,8 @@ Answer "task" now; don't ask again.`;
   const answer = parseIntake(await (opts.model ?? claudeIntake(ctx))(prompt, cfg.repository));
   if (answer?.decision !== 'task' || !answer.task) throw new Error(`couldn't write the task for I${id}: ${answer?.why || 'no usable answer from the intake model'}. Ask orca chat to plan it instead`);
   const t = answer.task;
-  const description = said ? `${t.description}\n\nDecided by the developer (overrides the ticket where they differ):\n${said}` : t.description;
+  const withContext = withBackground(t.description, answer.context.length ? answer.context : contextOf(i));
+  const description = said ? `${withContext}\n\nDecided by the developer (overrides the ticket and the background where they differ):\n${said}` : withContext;
   const taskId = createTask(ctx, { project: i.project, title: t.title, description, checks: t.checks, scope: t.scope, ticket: i.itemId }).id;
   setIntakeStatus(ctx.db, id, 'approved', taskId);
   recordEvent(ctx.db, 'intake.started_by_you', { taskId, payload: { item: i.itemId, intake: id } });

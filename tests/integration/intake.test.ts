@@ -72,7 +72,7 @@ describe('autonomous intake', () => {
     expect(prompt).toContain("Wording, copy, translation or styling changes only: don't add a test that just asserts strings");
     expect(prompt).toContain('Which form: quote or signup?');
     expect(prompt).toContain(CLEAR.slice(0, 40)); // the ticket text from brain
-    expect(getTask(e.ctx.db, id).description).toContain('Decided by the developer (overrides the ticket where they differ):\nthe quote form only');
+    expect(getTask(e.ctx.db, id).description).toContain('Decided by the developer (overrides the ticket and the background where they differ):\nthe quote form only');
     expect(getIntake(e.ctx.db, i!.id)).toMatchObject({ status: 'approved', taskId: id });
     await expect(startIntake(e.ctx, i!.id, '', { model })).rejects.toThrow(/not an open question/);
   });
