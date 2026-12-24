@@ -7,7 +7,7 @@
 import { renameSync, rmSync } from 'node:fs';
 import { platform } from 'node:os';
 import { dirname, join } from 'node:path';
-import { commandToString, verificationFingerprint } from '../config/project-config.ts';
+import { commandAffected, commandToString, verificationFingerprint } from '../config/project-config.ts';
 import { trustedTestRules } from '../policy/command-policy.ts';
 import { taskLogDir } from '../config/paths.ts';
 import { listAgentPauses } from '../db/agents.ts';
@@ -18,7 +18,7 @@ import { ACTIVE, SCHEDULABLE } from '../domain/task-states.ts';
 import type { AgentType, Task } from '../domain/types.ts';
 import { workspaceEnv } from '../runners/env.ts';
 import { projectEnv } from '../workspace/node-version.ts';
-import { agentGuides, initialPrompt } from '../runners/prompt.ts';
+import { agentGuides, initialPrompt, type WorkerTesting } from '../runners/prompt.ts';
 import { agentRules, readPlaybook } from '../config/playbook.ts';
 import { processStartTime, runLogged, spawnDetached } from '../supervisor/process.ts';
 import { workingTreeHash } from '../workspace/git.ts';
@@ -163,7 +163,16 @@ async function startAgent(ctx: OrcaContext, taskId: number, tracker: RunTracker)
   const spec =
     kind === 'resume' && task.sessionId
       ? runner.buildResume(rctx, task.sessionId, task.pendingFeedback ?? '')
-      : runner.buildStart(rctx, startMessage(ctx, task, ws.path));
+      : runner.buildStart(
+          rctx,
+          startMessage(ctx, task, ws.path, {
+            commands: project.cfg.verification.commands.map((c) => commandToString(c)),
+            auto: confirmed,
+            affected: project.cfg.verification.commands.some((c) => commandAffected(c)),
+            mayRun: testRules,
+            testDb: testDb.ok ? testDb.database : null,
+          }),
+        );
 
   const proc = spawnDetached(spec, run.logPath, run.stderrPath);
   setRunProcess(ctx.db, run.id, proc.pid, processStartTime(proc.pid));
@@ -177,8 +186,8 @@ async function startAgent(ctx: OrcaContext, taskId: number, tracker: RunTracker)
 }
 
 /** First message for a fresh session; includes feedback if the agent was switched mid-task. */
-function startMessage(ctx: OrcaContext, task: Task, workspace: string): string {
-  const prompt = initialPrompt(task, continuedFrom(ctx, task.id), agentGuides(workspace), agentRules(readPlaybook(ctx.paths, projectForTask(ctx, task).cfg.name)));
+function startMessage(ctx: OrcaContext, task: Task, workspace: string, testing: WorkerTesting): string {
+  const prompt = initialPrompt(task, continuedFrom(ctx, task.id), agentGuides(workspace), agentRules(readPlaybook(ctx.paths, projectForTask(ctx, task).cfg.name)), testing);
   if (!task.pendingFeedback) return prompt;
   return `${prompt}\n\nThe worktree already contains work from a previous agent session. Review it with git diff, then:\n${task.pendingFeedback}`;
 }

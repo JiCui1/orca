@@ -194,7 +194,9 @@ deterministic: the coordinator only writes what a human could write with
 slow work to two background subagents (`coordinatorAgents` in
 `launch.ts`), so you can keep talking about other things while they run:
 `orca-researcher` gathers context and answers a question (brain, code,
-earlier orca tasks); `orca-planner` drafts a plan and runs `orca_check_plan`.
+earlier orca tasks); `orca-planner` drafts a plan and runs `orca_check_plan`,
+with the same project list and task-writing rules the chat plans by
+(`projectList`, `GOOD_TASKS` in `prompt.ts`).
 Both are read-only: Read, Glob, Grep, orca's read tools and brain's lookups;
 Edit, Write, Bash, nested agents and every orca write tool are disallowed, and
 the session's own denies apply on top. They return drafts and findings; the

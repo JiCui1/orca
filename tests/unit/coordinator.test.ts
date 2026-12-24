@@ -89,6 +89,8 @@ describe('coordinator launch', () => {
       expect(a.disallowedTools).toEqual(expect.arrayContaining(['Edit', 'Write', 'Bash', 'Agent', 'mcp__orca__orca_create_plan', 'mcp__orca__orca_finish_task']));
     }
     expect(agents['orca-planner']!.prompt).toContain('never create anything');
+    expect(agents['orca-planner']!.prompt).toContain('Good tasks:'); // the same rules the chat plans by
+    expect(agents['orca-planner']!.prompt).toContain('- app: /repos/app'); // and the same project list
     const prompt = after(spec.args, '--append-system-prompt')!;
     expect(prompt).toContain('Stay responsive');
     expect(prompt).toContain('never create, cancel or finish anything on a helper');
