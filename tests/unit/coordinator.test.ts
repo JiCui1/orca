@@ -76,6 +76,29 @@ describe('coordinator launch', () => {
     expect(JSON.parse(oc.env.OPENCODE_CONFIG_CONTENT!).mcp.brain.command[0]).toBe('uv');
   });
 
+  it('helpers: slow work goes to read-only background agents, so the chat stays free (claude only)', () => {
+    const settings = defaultSettings();
+    settings.coordinator.brain_mcp = { command: 'uv', args: [] };
+    const spec = buildCoordinator(paths, settings, [project], { agent: 'claude' });
+    const agents = JSON.parse(after(spec.args, '--agents')!) as Record<string, { tools: string[]; disallowedTools: string[]; background: boolean; prompt: string }>;
+    expect(Object.keys(agents)).toEqual(['orca-researcher', 'orca-planner']);
+    for (const a of Object.values(agents)) {
+      expect(a.background).toBe(true);
+      expect(a.tools).toEqual(expect.arrayContaining(['Read', 'Grep', 'mcp__orca__orca_check_plan', 'mcp__brain__search']));
+      expect(a.tools.some((t) => /Edit|Write|Bash|create|cancel|retry|finish/.test(t))).toBe(false);
+      expect(a.disallowedTools).toEqual(expect.arrayContaining(['Edit', 'Write', 'Bash', 'Agent', 'mcp__orca__orca_create_plan', 'mcp__orca__orca_finish_task']));
+    }
+    expect(agents['orca-planner']!.prompt).toContain('never create anything');
+    const prompt = after(spec.args, '--append-system-prompt')!;
+    expect(prompt).toContain('Stay responsive');
+    expect(prompt).toContain('never create, cancel or finish anything on a helper');
+    settings.coordinator.brain_mcp = null;
+    const noBrain = JSON.parse(after(buildCoordinator(paths, settings, [project], { agent: 'claude' }).args, '--agents')!) as Record<string, { tools: string[] }>;
+    expect(noBrain['orca-researcher']!.tools.some((t) => t.startsWith('mcp__brain__'))).toBe(false);
+    const oc = buildCoordinator(paths, settings, [project], { agent: 'opencode' });
+    expect(JSON.parse(oc.env.OPENCODE_CONFIG_CONTENT!).agent['orca-coordinator'].prompt).not.toContain('Stay responsive');
+  });
+
   it('opencode: standalone with an injected coordinator agent that cannot edit', () => {
     const spec = buildCoordinator(paths, defaultSettings(), [project], { agent: 'opencode', resume: true });
     expect(spec.args).toEqual(['--standalone', '--continue']);

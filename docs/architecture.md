@@ -188,6 +188,18 @@ deterministic: the coordinator only writes what a human could write with
 | Settings | `--setting-sources ""` (your allow rules don't apply) | per-launch config; needs `--standalone` (the background service ignores env config) |
 | Repos | `--add-dir` each project, read-only | `external_directory: allow`, `edit: deny` |
 | Shell | read-only allowlist; `orca *`, git writes denied; rest prompts | same rules in OpenCode syntax |
+| Helpers | `--agents`: `orca-researcher`, `orca-planner` (background) | none: the chat does the work itself |
+
+**Helpers keep the chat free.** With Claude Code, the coordinator hands
+slow work to two background subagents (`coordinatorAgents` in
+`launch.ts`), so you can keep talking about other things while they run:
+`orca-researcher` gathers context and answers a question (brain, code,
+earlier orca tasks); `orca-planner` drafts a plan and runs `orca_check_plan`.
+Both are read-only: Read, Glob, Grep, orca's read tools and brain's lookups;
+Edit, Write, Bash, nested agents and every orca write tool are disallowed, and
+the session's own denies apply on top. They return drafts and findings; the
+chat presents them labelled by topic and still creates, cancels or finishes
+work only after your OK.
 
 Plans (`plans` table, `tasks.plan_id`) are created atomically by
 `actions/plans.ts`: all tasks are validated first, dependencies are given by
