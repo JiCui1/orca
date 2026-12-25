@@ -26,10 +26,11 @@ export function listProjects(db: Db): ProjectRow[] {
   return db.prepare('SELECT * FROM projects ORDER BY name').all().map((r) => camelRow<ProjectRow>(r));
 }
 
-export function setVerifyConfirmation(db: Db, projectId: number, fingerprint: string | null): void {
-  db.prepare('UPDATE projects SET verify_confirmed_fingerprint = ?, verify_confirmed_at = ? WHERE id = ?').run(
+export function setVerifyConfirmation(db: Db, projectId: number, fingerprint: string | null, by: 'you' | 'orca' = 'you'): void {
+  db.prepare('UPDATE projects SET verify_confirmed_fingerprint = ?, verify_confirmed_at = ?, verify_confirmed_by = ? WHERE id = ?').run(
     fingerprint,
     fingerprint ? now() : null,
+    fingerprint ? by : null,
     projectId,
   );
 }

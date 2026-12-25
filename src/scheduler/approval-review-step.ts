@@ -20,7 +20,7 @@ import type { RunTracker } from './tracker.ts';
 /** Runs the reviewer model in `cwd` with no tools; null when it can't answer (injectable for tests). */
 export type CommandReviewer = (prompt: string, cwd: string) => Promise<string | null>;
 
-const opencodeReviewer = (ctx: OrcaContext): CommandReviewer => (prompt, cwd) =>
+export const opencodeReviewer = (ctx: OrcaContext): CommandReviewer => (prompt, cwd) =>
   new Promise((resolve) => {
     const r = ctx.settings.approvals.reviewer;
     const model = r.variant && !r.model.includes('#') ? `${r.model}#${r.variant}` : r.model;

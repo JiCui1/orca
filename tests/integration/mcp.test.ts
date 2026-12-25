@@ -48,6 +48,7 @@ describe('MCP server', () => {
       'orca_finish_task',
       'orca_inbox',
       'orca_intake',
+      'orca_mark_checked',
       'orca_move_to_main',
       'orca_plan',
       'orca_plans',

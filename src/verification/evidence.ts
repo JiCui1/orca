@@ -117,6 +117,10 @@ const TESTS_NOT_RUN: Record<Exclude<TestRun['outcome'], 'passed'>, string> = {
   not_run: 'tests were not run',
 };
 
+/** Manual checks: yours to do, later ("check later"); they don't hold the verdict. */
+export const followUps = (criteria: readonly Pick<CriterionResult, 'check' | 'status' | 'text'>[]): string[] =>
+  criteria.filter((c) => c.check === 'manual' && c.status === 'unchecked').map((c) => c.text);
+
 /** The fixed rules. */
 export function verdictOf(criteria: readonly CriterionResult[], checks: readonly IntegrityFinding[], tests: TestRun): { verdict: Verdict; reasons: string[] } {
   const stops = checks.filter((c) => c.severity === 'stop');
@@ -124,8 +128,13 @@ export function verdictOf(criteria: readonly CriterionResult[], checks: readonly
   const reasons: string[] = [];
   for (const c of checks.filter((x) => x.severity === 'block')) reasons.push(`${c.title}${c.files.length ? `: ${c.files.slice(0, 5).join(', ')}` : ''}`);
   if (tests.outcome !== 'passed') reasons.push(TESTS_NOT_RUN[tests.outcome]);
+  // "Passed" with nothing run (no test commands at all) proves nothing; commands skipped as unaffected by the change are fine.
+  else if (!tests.commands.length && !tests.skipped?.length) reasons.push('the project has no test commands, so no tests ran');
   if (!criteria.length) reasons.push('the task has no acceptance criteria, so there is nothing to check the change against');
+  else if (criteria.every((c) => c.check === 'manual')) reasons.push('only manual checks: nothing orca could check itself');
   criteria.forEach((c, i) => {
+    // A manual check is yours to do later (followUps): it doesn't hold the task when everything orca can check is proven.
+    if (c.check === 'manual' && c.status === 'unchecked') return;
     if (c.status === 'failed' || c.status === 'unchecked') reasons.push(`criterion ${i + 1} (${c.text}): ${c.evidence}`);
   });
   if (reasons.length) return { verdict: 'needs_eyes', reasons };

@@ -136,6 +136,7 @@ VERIFYING, project in manual test mode → BLOCKED verify_manual → orca verify
 | `orca conflicts [-p project] [-t id] [--fetch]` | Files unfinished tasks both change, and whether merging would conflict (also vs. the base branch) |
 | `orca agents` | Agents: active / paused / disabled, running count, rate-limited tasks |
 | `orca agents pause <agent> [-r]` / `resume <agent> [--retry]` | Stop / restart scheduling an agent; `--retry` also retries its usage-limited tasks |
+| `orca checked <id>` | You did a finished task's manual checks: takes them off your **check later** list (inbox, panel). Or tell orca chat ("I checked T41") |
 | `orca reject <id> "<feedback>"` | Send work in review (or done) back to the same agent session; panel key **R**, or ask `orca chat` |
 | `orca retry <id> [--agent opencode\|claude] [--fresh] [-m text]` | Resume a BLOCKED/FAILED/CANCELED task; `--agent` switches harness (e.g. after a rate limit) |
 | `orca stop <id> [--delete [--force]]` | Cancel; stops the agent's whole process group, keeps the worktree. `--delete` also removes it (like `task delete`) |

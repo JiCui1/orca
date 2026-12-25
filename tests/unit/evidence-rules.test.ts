@@ -13,7 +13,7 @@ import { integrityChecks, isTestFile } from '../../src/verification/integrity.ts
 const file = (path: string, added: string[] = [], removed: string[] = [], status: FileChange['status'] = 'M'): FileChange => ({ path, status, added, removed, binary: false });
 const diff = (...files: FileChange[]): TaskDiff => ({ from: 'a', to: 'b', files, insertions: files.reduce((n, f) => n + f.added.length, 0), deletions: files.reduce((n, f) => n + f.removed.length, 0) });
 const ids = (d: TaskDiff, scope?: string[]) => integrityChecks(d, { scope }).map((f) => `${f.severity}:${f.id}`);
-const passed: TestRun = { outcome: 'passed', commands: [] };
+const passed: TestRun = { outcome: 'passed', commands: [{ command: 'npm test', status: 'passed', exitCode: 0, log: '' }] };
 
 describe('integrity checks', () => {
   it('recognizes test files across stacks', () => {
@@ -122,5 +122,23 @@ describe('reviewer answers', () => {
     expect(citedFile('`docs/art.md:4`, PROGRESS.md:9', dir)).toBe('docs/art.md');
     expect(citedFile('../etc/passwd:1; /etc/hosts', dir)).toBeNull();
     expect(citedFile('nothing.go:1, other.go:2', dir)).toBeNull();
+  });
+});
+
+describe('manual checks and empty test runs', () => {
+  const review = { text: 'the mailer is wired in', check: 'review' as const, status: 'supported' as const, evidence: 'reviewer cites app.go:12' };
+  const manual = { text: 'after deploy, the email arrives', check: 'manual' as const, status: 'unchecked' as const, evidence: 'only you can check this' };
+
+  it("a manual check doesn't hold the verdict: it's a follow-up", async () => {
+    const { followUps } = await import('../../src/verification/evidence.ts');
+    expect(verdictOf([review, manual], [], passed)).toEqual({ verdict: 'verified', reasons: [] });
+    expect(followUps([review, manual])).toEqual(['after deploy, the email arrives']);
+  });
+
+  it('only manual checks, or tests that never ran, prove nothing', () => {
+    expect(verdictOf([manual], [], passed).reasons).toContain('only manual checks: nothing orca could check itself');
+    expect(verdictOf([review], [], { outcome: 'passed', commands: [] }).reasons).toContain('the project has no test commands, so no tests ran');
+    // Commands skipped because the change reaches none of their tests (a copy change) are fine.
+    expect(verdictOf([review], [], { outcome: 'passed', commands: [], skipped: [{ command: 'npm test', reason: 'no test reaches the change' }] }).verdict).toBe('verified');
   });
 });

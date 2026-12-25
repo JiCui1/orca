@@ -127,7 +127,7 @@ export function registerProjectCommands(program: Command): void {
       console.log(`base       ${cfg.base_branch} (remote ${cfg.remote})`);
       console.log(`agent      ${cfg.default_agent}${cfg.model ? ` (${cfg.model})` : ''}`);
       console.log(`verify     ${cfg.verification.commands.map(commandToString).join(' && ') || c.yellow('(none)')}`);
-      const confirmed = row.verifyConfirmedAt ? c.green(`confirmed ${row.verifyConfirmedAt}`) : c.yellow('not confirmed');
+      const confirmed = row.verifyConfirmedAt ? c.green(`confirmed ${row.verifyConfirmedAt}${row.verifyConfirmedBy === 'orca' ? ' by orca (its rules; re-checked in each worktree)' : ''}`) : c.yellow('not confirmed');
       console.log(`tests      ${cfg.verification.mode === 'manual' ? c.yellow('manual (orca verify T<id> per task)') : `auto, ${confirmed}`}${cfg.verification.exclusive ? '' : ', parallel'}`);
     });
 

@@ -158,3 +158,10 @@ export function pushTask(ctx: OrcaContext, id: number, plan: PushPlan): { mainCh
     return { mainCheckout: `could not switch the main checkout back to ${task.homeBranch}: ${err instanceof Error ? err.message : String(err)}` };
   }
 }
+
+/** You did a finished task's manual checks ("check later"): it leaves the inbox. */
+export function markChecked(ctx: OrcaContext, id: number, note?: string): void {
+  const t = getTask(ctx.db, id);
+  if (!['DONE', 'COMMITTED', 'PUSHED', 'REVIEW_READY'].includes(t.status)) throw new Error(`T${id} is ${t.status}: only finished tasks have checks to do later`);
+  recordEvent(ctx.db, 'task.checked', { taskId: id, payload: note ? { note } : {} });
+}

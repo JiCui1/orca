@@ -25,6 +25,8 @@ export interface ProjectRow {
   configPath: string;
   verifyConfirmedFingerprint: string | null;
   verifyConfirmedAt: string | null;
+  /** 'you' or 'orca' (projects.auto_confirm_tests): orca re-checks its own confirmation in each worktree. */
+  verifyConfirmedBy: 'you' | 'orca' | null;
   createdAt: string;
 }
 

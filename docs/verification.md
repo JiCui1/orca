@@ -18,13 +18,21 @@ The verdict is computed by fixed rules, never by a model:
 
 | Verdict | Meaning |
 |---|---|
-| `verified` | Every criterion proven (tests: shown failing before, passing after), no flags, tests passed |
+| `verified` | Every criterion orca can check is proven (tests: shown failing before, passing after), no flags, test commands ran and passed. Manual checks don't count against it: they're listed as **check later** |
 | `verified_notes` | As above but with notes to read: a lockfile changed, a flaky test, a test criterion only `supported` |
 | `needs_eyes` | Something can't be shown by a machine: the report lists exactly what to look at |
 | `not_done` | Orca's checks show the work is not done: sent back to the agent like failing tests (within the repair limit) |
 
 Rule: **orca never claims more than the evidence shows.** A criterion orca
-cannot check is `unchecked` and makes the verdict at best `needs_eyes`.
+cannot check is `unchecked` and makes the verdict at best `needs_eyes`, with
+one exception: `manual` checks (what only you can judge, often "after
+deploy") are listed on the report card as **Later** and, once the task is
+finished, in your inbox and the panel as **check later** until you run
+`orca checked T<id>` (or tell orca chat). They don't hold a task whose other
+checks are proven. A task needs at least one check orca could do itself: only
+manual checks, no criteria, or a project with no test commands (so nothing
+ran) is at best `needs_eyes`. Test commands skipped because the change
+reaches none of their tests (affected tests) still count as run.
 
 ## Criteria with a check type
 
@@ -147,6 +155,39 @@ makes sure a Laravel project's tests use a test database
 
 After that: noticing what you do outside orca, a per-project playbook,
 triage from Jira/Basecamp/DoneDone, and a spec check before tasks start.
+
+## Orca confirms test setup
+
+Orca runs a project's tests only after the setup is confirmed. By default
+that's you (`orca project confirm-tests <name>`). With
+`projects.auto_confirm_tests: true` in settings, orca confirms it itself
+when a task first needs the tests, if:
+
+1. the project's verification mode is `auto` (a project with no test commands
+   first gets orca's suggestions from its files, as when it's added: a
+   Makefile `test` target, the package's test script, `go test`, `cargo
+   test`);
+2. **fixed rules** pass every line the commands actually run
+   (`verification/test-command-check.ts`): Makefile targets (variables,
+   prerequisites, `cd` into subfolders) and npm / pnpm / yarn / composer
+   scripts (including `pnpm -r` across workspace packages) are followed down
+   to the tools, and each one must be a known test, lint, type-check or build
+   tool (`go test`, `vitest`, `jest`, `phpunit`, `pest`, `php artisan test`,
+   `pytest`, `cargo test`, `tsc`, `eslint`…). Anything that deploys, reaches
+   the network, deletes, touches credentials, leaves the repository, or that
+   orca can't follow (pipes, redirects, command substitution, make functions,
+   unknown scripts) is refused;
+3. the command reviewer (`approvals.reviewer`), when enabled, reads the
+   resolved lines and says "safe".
+
+It records `project.tests_auto_confirmed` with exactly what it approved, and
+`orca project show` says who confirmed. Laravel tests still go to a test
+database first (Test database, above). Because a task can change a Makefile
+or a script, **a confirmation by orca is re-checked in every task's
+worktree** before its tests run: if the task made the tests run something
+the rules don't pass, that task waits for you. Anything orca doesn't confirm
+waits for you as before, with the reason. Tasks already waiting on
+confirm-tests get one try when the scheduler starts with the setting on.
 
 ## Spec check before tasks start
 

@@ -52,7 +52,7 @@ export const READ_TOOLS = [
  * Code's own permission check (e.g. auto mode, which can't see the chat
  * agreement) doesn't block them or ask a second time.
  */
-export const WRITE_TOOLS = ['orca_create_plan', 'orca_create_task', 'orca_cancel_task', 'orca_retry_task', 'orca_finish_task'];
+export const WRITE_TOOLS = ['orca_create_plan', 'orca_create_task', 'orca_cancel_task', 'orca_retry_task', 'orca_finish_task', 'orca_mark_checked'];
 
 /** brain's MCP tools (all read-only lookups of the human's work history), when settings coordinator.brain_mcp is set. */
 export const BRAIN_READ_TOOLS = ['search', 'get', 'related', 'recent', 'projects'];

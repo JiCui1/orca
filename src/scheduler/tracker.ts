@@ -5,6 +5,8 @@
 export class RunTracker {
   /** Tasks with async work in progress in this process (starting, verifying). */
   readonly busy = new Set<number>();
+  /** Tasks waiting on a test-setup confirmation that orca already tried to confirm itself (once per scheduler start). */
+  readonly autoConfirmTried = new Set<number>();
   /** Projects currently running verification (one at a time per project). */
   readonly verifyingProjects = new Set<number>();
   /** Set when the scheduler is stopping: in-flight results are discarded, not acted on. */

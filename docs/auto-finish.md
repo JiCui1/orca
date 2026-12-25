@@ -25,7 +25,9 @@ finish:
     - uv run brain schedule install
 ```
 
-Waits for you instead: "verified, with notes", "needs your eyes", "not done",
+Manual checks don't stop it: a task whose other checks are proven is
+verified, and its manual checks go on your **check later** list
+(docs/verification.md). Waits for you instead: "verified, with notes", "needs your eyes", "not done",
 tests skipped, or a task on its own branch (work projects and PRs are never
 finished automatically). A push that fails (behind the remote, no network)
 leaves the task committed and says why. `finish.after` failures are reported,

@@ -1,6 +1,7 @@
 // Independent verification: orca runs the project's configured commands in
 // the task worktree. The agent's own claims are never trusted.
 
+import { checkTestSetup } from './test-command-check.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { commandAffected, commandOf, commandToString, commandWhen, type ProjectConfig, readFromDir, type VerificationCommand, type VerifyCommand, verificationFingerprint } from '../config/project-config.ts';
@@ -17,7 +18,7 @@ import { detectWorktreeTestDatabase, usesDevDatabase } from './test-db.ts';
 
 export type PreflightResult =
   | { ok: true }
-  | { ok: false; reason: 'verify_unconfirmed' | 'verify_manual'; detail: string; tampered?: boolean };
+  | { ok: false; reason: 'verify_unconfirmed' | 'verify_manual'; detail: string; tampered?: boolean; needsConfirmation?: true };
 
 /** True if the agent changed test-environment files (phpunit.xml, .env.testing, ...) in its worktree. */
 export function testFilesTampered(cfg: ProjectConfig, worktree: string): boolean {
@@ -48,14 +49,20 @@ export function preflight(project: ProjectRow, cfg: ProjectConfig, worktree: str
   }
   const current = verificationFingerprint(cfg);
   if (!project.verifyConfirmedFingerprint) {
-    return { ok: false, reason: 'verify_unconfirmed', detail: `test setup not confirmed; run: orca project confirm-tests ${cfg.name}` };
+    return { ok: false, reason: 'verify_unconfirmed', needsConfirmation: true, detail: `test setup not confirmed; run: orca project confirm-tests ${cfg.name}` };
   }
   if (project.verifyConfirmedFingerprint !== current) {
     return {
       ok: false,
       reason: 'verify_unconfirmed',
+      needsConfirmation: true,
       detail: `verification config or test files changed; run: orca project confirm-tests ${cfg.name}`,
     };
+  }
+  if (project.verifyConfirmedBy === 'orca' && cfg.verification.commands.length) {
+    // Orca confirmed this setup itself: what the commands run here (the task may have changed a Makefile or scripts) must still pass the same rules.
+    const again = checkTestSetup(worktree, cfg.verification.commands.map(commandToString));
+    if (!again.ok) return { ok: false, reason: 'verify_unconfirmed', detail: `in this worktree the tests would run something orca doesn't confirm by itself (${again.why}); check it, then orca verify T<id>` };
   }
   if (usesDevDatabase(detectWorktreeTestDatabase(cfg.repository, worktree, cfg.verification.env))) {
     return { ok: false, reason: 'verify_unconfirmed', detail: 'tests in the worktree resolve to the development database; refusing to run' };

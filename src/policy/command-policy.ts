@@ -57,7 +57,8 @@ export const DEFAULT_DENY: readonly string[] = [
   'sudo *',
   'rm -rf /*', 'rm -rf ~*',
   'php artisan migrate:fresh*', 'php artisan migrate:reset*', 'php artisan db:wipe*',
-  '* deploy*',
+  // A deploy command (npm run deploy, artisan deploy, deploy:prod, deploy.sh), not a path like deploy/app.service.
+  '* deploy', '* deploy *', '* deploy:*', '*deploy.sh*',
 ];
 
 /** Commands a read-only reviewer may run: the read-only defaults without network (git fetch). Everything else is refused. */

@@ -31,6 +31,7 @@ import { reportConflictsOnReview } from './conflicts.ts';
 import { prepareTestDb } from './test-db-step.ts';
 import { autoPreview } from '../actions/auto-preview.ts';
 import { autoFinish } from '../actions/auto-finish.ts';
+import { autoConfirmTests } from '../actions/test-autoconfirm.ts';
 import type { Task } from '../domain/types.ts';
 import { type OrcaContext, projectForTask } from './context.ts';
 import { continuedFrom, nextStepOf } from './dependencies.ts';
@@ -51,6 +52,21 @@ export function startPendingVerifications(ctx: OrcaContext, tracker: RunTracker)
         tracker.busy.delete(task.id);
         if (exclusive) tracker.verifyingProjects.delete(task.projectId);
       });
+  }
+}
+
+/**
+ * Tasks waiting for you to confirm their project's test setup get one try at
+ * orca confirming it itself (projects.auto_confirm_tests): back to VERIFYING,
+ * where verifyTask runs the check. Once per task per scheduler start.
+ */
+export function retryUnconfirmed(ctx: OrcaContext, tracker: RunTracker): void {
+  if (!ctx.settings.projects.auto_confirm_tests) return;
+  for (const t of listTasks(ctx.db, { statuses: ['BLOCKED'] })) {
+    if (t.blockedReason !== 'verify_unconfirmed' || tracker.autoConfirmTried.has(t.id)) continue;
+    if (!/^(test setup not confirmed|verification config or test files changed)/.test(t.blockedDetail ?? '') || t.blockedDetail?.includes("orca didn't confirm it itself")) continue;
+    tracker.autoConfirmTried.add(t.id);
+    transitionTask(ctx.db, t.id, 'VERIFYING', { from: ['BLOCKED'], event: { retry: 'orca checks the test setup itself' } });
   }
 }
 
@@ -91,7 +107,18 @@ async function verifyTask(ctx: OrcaContext, taskId: number, tracker: RunTracker)
     return;
   }
   const approved = task.verifyApprovedTree !== null && task.verifyApprovedTree === treeBefore;
-  const check = preflight(getProject(ctx.db, project.row.id), project.cfg, worktree, approved);
+  let check = preflight(getProject(ctx.db, project.row.id), project.cfg, worktree, approved);
+  if (!check.ok && check.needsConfirmation && ctx.settings.projects.auto_confirm_tests) {
+    // Orca confirms the setup itself when its fixed rules (and the command reviewer) pass what the tests run.
+    updateTask(ctx.db, taskId, { currentActivity: 'checking the test setup' });
+    const auto = await autoConfirmTests(ctx, project.cfg.name);
+    if (tracker.shuttingDown) return;
+    if (auto.confirmed) {
+      const fresh = projectForTask(ctx, getTask(ctx.db, taskId));
+      project.cfg.verification = fresh.cfg.verification;
+      check = preflight(getProject(ctx.db, project.row.id), project.cfg, worktree, approved);
+    } else check = { ...check, detail: `${check.detail} (orca didn't confirm it itself: ${auto.why})` };
+  }
   if (!check.ok) {
     blockTask(ctx.db, taskId, check.reason, check.detail);
     const title = check.reason === 'verify_manual' ? `orca T${taskId}: run tests?` : `orca T${taskId}: confirm tests`;

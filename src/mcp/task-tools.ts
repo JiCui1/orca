@@ -19,6 +19,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { runFinishAfter } from '../actions/auto-finish.ts';
 import { finishBlocker, finishTask } from '../actions/merge.ts';
+import { markChecked } from '../actions/review.ts';
 import { retryTask } from '../actions/tasks.ts';
 import { getTask } from '../db/tasks.ts';
 import { parseTaskId, type Task } from '../domain/types.ts';
@@ -39,6 +40,18 @@ export function chatRetryBlocker(task: Task): string | null {
 }
 
 export function registerTaskTools(server: McpServer, ctx: OrcaContext): void {
+  server.registerTool(
+    'orca_mark_checked',
+    {
+      description: 'The human did a finished task\'s manual checks (its "check later" items in orca_inbox): takes it off their list. Only when the human says they checked it.',
+      inputSchema: { id: z.string() },
+    },
+    safe(({ id }: { id: string }) => {
+      markChecked(ctx, parseTaskId(id));
+      return { task: id.toUpperCase(), checked: true };
+    }),
+  );
+
   server.registerTool(
     'orca_retry_task',
     {

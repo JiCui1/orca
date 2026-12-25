@@ -17,6 +17,9 @@ import { addProject, loadProject, setProjectAliases } from './projects.ts';
 /** Test commands that match the repository's stack (may be empty). */
 export function suggestVerifyCommands(repo: string): VerificationCommand[] {
   if (existsSync(join(repo, 'artisan'))) return laravelCommands(repo);
+  // A Makefile test target is the project's own answer to "how do I run the tests".
+  const makefile = ['GNUmakefile', 'makefile', 'Makefile'].map((f) => join(repo, f)).find((f) => existsSync(f));
+  if (makefile && /^test\s*:(?!=)/m.test(readFileSync(makefile, 'utf8'))) return ['make test'];
   const cmds: string[] = [];
   const pkgPath = join(repo, 'package.json');
   if (existsSync(pkgPath)) {
@@ -48,7 +51,15 @@ function isRepoRoot(dir: string): boolean {
 
 export function scanProjects(ctx: OrcaContext, dirs: string[], opts: { dryRun?: boolean } = {}): ScanResult {
   const result: ScanResult = { added: [], skipped: [] };
-  const known = new Set(listProjects(ctx.db).map((p) => realpathSync(loadProjectConfig(p.configPath).repository)));
+  const known = new Set(
+    listProjects(ctx.db).flatMap((p) => {
+      try {
+        return [realpathSync(loadProjectConfig(p.configPath).repository)];
+      } catch {
+        return []; // folder or config gone: can't be one of these
+      }
+    }),
+  );
   for (const dir of dirs) {
     const root = resolve(expandHome(dir));
     const children = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.'));

@@ -2,7 +2,7 @@
 
 import type { Command } from 'commander';
 import { deleteTask } from '../../actions/cleanup.ts';
-import { markDone } from '../../actions/review.ts';
+import { markChecked, markDone } from '../../actions/review.ts';
 import { parseCheckArg } from '../../verification/criteria.ts';
 import { checkSpec } from '../../verification/spec-check.ts';
 import { cancelTask, createTask, rejectTask, retryTask, setPriority } from '../../actions/tasks.ts';
@@ -180,5 +180,13 @@ export function registerTaskCommands(program: Command): void {
     .action((id: string, feedback: string) => {
       rejectTask(createContext(), parseTaskId(id), feedback);
       console.log(`${id.toUpperCase()} -> READY (agent will resume with your feedback)`);
+    });
+
+  program
+    .command('checked <id>')
+    .description("you did a finished task's manual checks (its \"check later\" list in the inbox)")
+    .action((id: string) => {
+      markChecked(createContext(), parseTaskId(id));
+      console.log(`${id.toUpperCase()}: checked, off your list`);
     });
 }

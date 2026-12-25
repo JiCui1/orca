@@ -14,6 +14,9 @@ import { parseStoredReview } from '../scheduler/approval-review-step.ts';
 import { getPlan, listPlans, type Plan } from '../db/plans.ts';
 import { getPullRequest } from '../db/pull-requests.ts';
 import { listTasks } from '../db/tasks.ts';
+import { hasEvent } from '../db/events.ts';
+import { taskLogDir } from '../config/paths.ts';
+import { readEvidence } from '../verification/evidence.ts';
 import { prAttention } from '../scheduler/pull-requests.ts';
 import type { TaskStatus } from '../domain/task-states.ts';
 import { type Task, taskLabel } from '../domain/types.ts';
@@ -22,7 +25,7 @@ import { summarize, type TaskSummary } from './views.ts';
 
 export interface InboxItem {
   task: string | null;
-  kind: 'approve-command' | 'run-tests' | 'review' | 'push' | 'usage-limit' | 'blocked' | 'agent-paused' | 'main-checkout' | 'pull-request' | 'intake';
+  kind: 'approve-command' | 'run-tests' | 'review' | 'push' | 'usage-limit' | 'blocked' | 'agent-paused' | 'main-checkout' | 'pull-request' | 'intake' | 'check-later';
   what: string;
   /** Command(s) for the human to run in their terminal. */
   commands: string[];
@@ -110,6 +113,12 @@ export function inbox(ctx: OrcaContext, nowMs = Date.now()): InboxItem[] {
       stale ? { ...i, idleDays, stale, what: `${i.what} (idle ${idleDays}d)`, commands: [...i.commands, `orca task delete ${taskLabel(t.id)}`] } : i,
     );
   });
+  // Check later: manual checks of finished tasks (they didn't hold the verdict), until you say you checked them.
+  for (const t of listTasks(ctx.db, { statuses: ['DONE', 'COMMITTED', 'PUSHED'] })) {
+    if (nowMs - Date.parse(t.updatedAt) > 30 * 86_400_000 || hasEvent(ctx.db, t.id, 'task.checked')) continue;
+    const later = readEvidence(taskLogDir(ctx.paths, t.id))?.card?.later ?? [];
+    if (later.length) items.push({ task: taskLabel(t.id), kind: 'check-later', what: `check later: ${later.join('; ')}`, commands: [`orca checked ${taskLabel(t.id)}   (once you've checked)`] });
+  }
   // Intake (docs/intake.md): task drafts waiting for your OK, questions to send.
   for (const i of listIntake(ctx.db, { openOnly: true })) {
     items.push(

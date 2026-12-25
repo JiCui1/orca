@@ -83,7 +83,8 @@ export function startOfDay(nowMs: number): number {
 function groupOf(ctx: OrcaContext, t: Task, items: InboxItem[]): Group | null {
   // Canceled on purpose: its own section, even while it still holds your main checkout.
   if (t.status === 'CANCELED') return 'canceled';
-  if (items.length) return 'attention';
+  // "Check later" is a to-do for you, not a reason the task is stuck: it stays where it is.
+  if (items.some((i) => i.kind !== 'check-later')) return 'attention';
   if (RUNNING.includes(t.status)) return 'running';
   if (WAITING.includes(t.status)) return 'waiting';
   if (t.status === 'REVIEW_READY' && nextStepOf(ctx, t)) return 'waiting'; // a step: the next one carries it on
@@ -96,7 +97,7 @@ function groupOf(ctx: OrcaContext, t: Task, items: InboxItem[]): Group | null {
 /** Inbox text where it says more than the status (which command, which checkout), else the activity line. */
 function lineFor(ctx: OrcaContext, t: Task, items: InboxItem[]): string {
   const first = items[0];
-  if (first && ['approve-command', 'main-checkout', 'blocked', 'pull-request'].includes(first.kind)) return first.what;
+  if (first && ['approve-command', 'main-checkout', 'blocked', 'pull-request', 'check-later'].includes(first.kind)) return first.what;
   return activityLine(ctx, t) ?? first?.what ?? t.status.toLowerCase();
 }
 

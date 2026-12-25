@@ -153,7 +153,7 @@ export function testSetupReport(ctx: OrcaContext, name: string): { cfg: ProjectC
 }
 
 /** Records the human's confirmation of the current verification setup. */
-export function confirmTests(ctx: OrcaContext, name: string): string {
+export function confirmTests(ctx: OrcaContext, name: string, by: 'you' | 'orca' = 'you'): string {
   const { row, cfg } = loadProject(ctx, name);
   if (cfg.verification.mode === 'manual') {
     throw new Error(
@@ -165,7 +165,7 @@ export function confirmTests(ctx: OrcaContext, name: string): string {
   // run, orca points them at a test database (scheduler/test-db-step.ts), and preflight refuses otherwise.
   const report = detectTestDatabase(cfg.repository, cfg.verification.env);
   const fp = verificationFingerprint(cfg);
-  setVerifyConfirmation(ctx.db, row.id, fp);
-  recordEvent(ctx.db, 'project.tests_confirmed', { payload: { name, fingerprint: fp, testDatabase: report.testDatabase } });
+  setVerifyConfirmation(ctx.db, row.id, fp, by);
+  recordEvent(ctx.db, 'project.tests_confirmed', { payload: { name, fingerprint: fp, testDatabase: report.testDatabase, by } });
   return fp;
 }

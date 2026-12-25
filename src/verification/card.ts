@@ -5,6 +5,7 @@
 // reviewer (untrusted text, never part of the verdict), else the agent's own
 // claim, labeled as such.
 
+import { followUps } from './evidence.ts';
 import type { Evidence } from './evidence.ts';
 
 export interface ReviewCard {
@@ -15,6 +16,8 @@ export interface ReviewCard {
   checked: string[];
   tryIt: { url: string | null; steps: string[] } | null;
   watch: string[];
+  /** Manual checks: yours to do later; they didn't hold the verdict. */
+  later: string[];
 }
 
 const firstSentences = (text: string, max = 240) => {
@@ -49,7 +52,7 @@ export function buildCard(ev: Omit<Evidence, 'card'>, siteUrl: string | null): R
 
   const watch = [...(notes?.risks ?? []), ...(ev.verdict === 'verified' ? [] : ev.reasons)].slice(0, 5);
   const tryIt = notes?.steps.length || notes?.page ? { url: siteUrl && notes?.page ? `${siteUrl.replace(/\/+$/, '')}${notes.page}` : (notes?.page ?? siteUrl), steps: notes?.steps ?? [] } : null;
-  return { changed, changedBy, size, checked, tryIt, watch };
+  return { changed, changedBy, size, checked, tryIt, watch, later: followUps(ev.criteria) };
 }
 
 /** The card as plain lines (CLI, notifications). */
@@ -61,5 +64,6 @@ export function cardLines(card: ReviewCard): string[] {
     card.tryIt.steps.forEach((s, i) => out.push(`          ${i + 1}. ${s}`));
   }
   card.watch.forEach((w, i) => out.push(`${i ? '          ' : 'Watch     '}${w}`));
+  card.later.forEach((w, i) => out.push(`${i ? '          ' : 'Later     '}${w}`));
   return out;
 }

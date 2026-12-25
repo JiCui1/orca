@@ -46,7 +46,7 @@ describe('coordinator launch', () => {
     for (const t of READ_TOOLS) expect(allowed).toContain(`mcp__orca__${t}`);
     // Queuing work is agreed in the chat first; pre-allowed so auto mode's check can't silently block it.
     for (const t of WRITE_TOOLS) expect(allowed).toContain(`mcp__orca__${t}`);
-    expect(WRITE_TOOLS.every((t) => /^orca_(create|cancel|retry|finish)_/.test(t))).toBe(true); // never approve/verify/push by hand (finish: personal projects only)
+    expect(WRITE_TOOLS.every((t) => /^orca_(create|cancel|retry|finish|mark_checked)/.test(t))).toBe(true); // never approve/verify/push by hand (finish: personal projects only; mark_checked: bookkeeping)
     expect(denied).toEqual(expect.arrayContaining(['Edit', 'Write', 'Bash(orca *)', 'Bash(git commit*)', 'Bash(git push*)']));
 
     expect(spec.cwd).toBe(join(paths.home, 'coordinator'));

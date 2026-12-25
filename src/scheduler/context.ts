@@ -12,6 +12,7 @@ import { type BashRules, bashRules } from '../policy/command-policy.ts';
 import type { AgentRunner } from '../runners/agent-runner.ts';
 import { getRunner } from '../runners/registry.ts';
 import { type ResourceSample, sampleResources } from '../supervisor/resources.ts';
+import type { CommandReviewer } from './approval-review-step.ts';
 import type { Capture } from '../verification/screenshot.ts';
 
 export interface OrcaContext {
@@ -24,6 +25,8 @@ export interface OrcaContext {
   resources: () => ResourceSample;
   /** Screenshot checks' browser (default headless Chrome; tests inject a fake). */
   capture?: Capture;
+  /** The command reviewer model (default: approvals.reviewer through OpenCode; tests inject a fake). */
+  commandReviewer?: CommandReviewer;
 }
 
 export function createContext(overrides: Partial<OrcaContext> = {}): OrcaContext {
@@ -37,6 +40,7 @@ export function createContext(overrides: Partial<OrcaContext> = {}): OrcaContext
     runnerFor: overrides.runnerFor ?? getRunner,
     resources: overrides.resources ?? sampleResources,
     ...(overrides.capture ? { capture: overrides.capture } : {}),
+    ...(overrides.commandReviewer ? { commandReviewer: overrides.commandReviewer } : {}),
   };
 }
 

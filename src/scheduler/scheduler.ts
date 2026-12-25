@@ -29,7 +29,7 @@ import { maybeIntake } from './intake-step.ts';
 import { autoResumeAgents } from '../actions/agents.ts';
 import { maybeReviewApprovals } from './approval-review-step.ts';
 import { RunTracker } from './tracker.ts';
-import { startPendingVerifications } from './verify-step.ts';
+import { retryUnconfirmed, startPendingVerifications } from './verify-step.ts';
 
 export class Scheduler {
   readonly tracker = new RunTracker();
@@ -57,6 +57,7 @@ export class Scheduler {
     endAutoPreviews(this.ctx);
     maybeIntake(this.ctx, this.tracker);
     maybeReviewApprovals(this.ctx, this.tracker);
+    retryUnconfirmed(this.ctx, this.tracker);
     startPendingVerifications(this.ctx, this.tracker);
     const picked = pickTasks(this.ctx);
     if (!picked.length) return clearHold(this.ctx);

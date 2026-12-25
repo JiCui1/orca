@@ -109,6 +109,13 @@ const SettingsSchema = z.object({
       direct_roots: z.array(z.string()).default([]),
       /** Projects that work on their base branch finish plain "verified" tasks by themselves: commit, push, finish.after (docs/auto-finish.md). */
       auto_finish: z.boolean().default(false),
+      /**
+       * Orca confirms a project's test setup itself when fixed rules pass every line its test
+       * commands actually run (Makefile targets and package scripts resolved; only known test,
+       * lint, type-check and build tools), and the command reviewer agrees when it's enabled
+       * (docs/verification.md, "Orca confirms test setup"). Anything else waits for confirm-tests.
+       */
+      auto_confirm_tests: z.boolean().default(false),
     })
     .prefault({}),
   /** Triage (docs/triage.md): new work assigned to you, read from your brain store (Jira, DoneDone, Basecamp). */
