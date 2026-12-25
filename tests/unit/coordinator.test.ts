@@ -93,6 +93,8 @@ describe('coordinator launch', () => {
     expect(agents['orca-planner']!.prompt).toContain('- app: /repos/app'); // and the same project list
     const prompt = after(spec.args, '--append-system-prompt')!;
     expect(prompt).toContain('Stay responsive');
+    expect(prompt).toContain('asks you to retry, call the tool again right away');
+    expect(prompt).toContain('restart with `orca chat -c`');
     expect(prompt).toContain('never create, cancel or finish anything on a helper');
     settings.coordinator.brain_mcp = null;
     const noBrain = JSON.parse(after(buildCoordinator(paths, settings, [project], { agent: 'claude' }).args, '--agents')!) as Record<string, { tools: string[] }>;
