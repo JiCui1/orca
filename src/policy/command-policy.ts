@@ -17,6 +17,7 @@ export const DEFAULT_ALLOW: readonly string[] = [
   'git status', 'git status *',
   'git diff', 'git diff *',
   'git log', 'git log *',
+  'git stash list', 'git stash list *', 'git stash show', 'git stash show *', // read-only (agents check for leftovers)
   'git show', 'git show *',
   'git branch', 'git branch --show-current', 'git branch -a', 'git branch -r', 'git branch --list *', 'git branch --contains *',
   'git grep *',
@@ -52,7 +53,9 @@ export function trustedTestRules(opts: { verification: readonly string[]; larave
 /** Never allowed, even with approval: orca or the human does these. */
 export const DEFAULT_DENY: readonly string[] = [
   'git commit*', 'git push*', 'git reset*', 'git checkout*', 'git switch*',
-  'git rebase*', 'git merge*', 'git stash*', 'git worktree*', 'git clean*',
+  'git rebase*', 'git merge*', 'git worktree*', 'git clean*',
+  // Every git stash that changes something; list and show only read.
+  'git stash', 'git stash -*', 'git stash push*', 'git stash save*', 'git stash pop*', 'git stash apply*', 'git stash drop*', 'git stash clear*', 'git stash create*', 'git stash store*', 'git stash branch*',
   'git remote*', 'git config*',
   'sudo *',
   'rm -rf /*', 'rm -rf ~*',

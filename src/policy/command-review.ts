@@ -19,7 +19,7 @@ export interface CommandReview {
 
 const ALWAYS_YOURS: [RegExp, string][] = [
   [/\bsudo\b|\bdoas\b/, 'runs as another user'],
-  [/\bgit\s+(commit|push|reset|checkout|switch|rebase|merge|stash|worktree|clean|remote|config|tag|branch\s+-[dDmM]|filter-|update-ref|gc)\b/, 'changes git state'],
+  [/\bgit\s+(commit|push|reset|checkout|switch|rebase|merge|stash(?!\s+(list|show)\b)|worktree|clean|remote|config|tag|branch\s+-[dDmM]|filter-|update-ref|gc)\b/, 'changes git state'],
   [/\b(ssh|scp|rsync|sftp|ftp|nc|ncat|telnet)\b/, 'reaches another machine'],
   [/\b(curl|wget|http|httpie)\b[^|]*\|\s*(sh|bash|zsh|python\d?|node|php|perl|ruby)\b/, 'pipes a download into a shell'],
   [/\b(curl|wget)\b.*\s(-d|--data\S*|-F|--form|-T|--upload-file|-X\s*(POST|PUT|PATCH|DELETE))\b/i, 'sends data to a server'],
@@ -36,6 +36,9 @@ const ALWAYS_YOURS: [RegExp, string][] = [
   [/\beval\b|\bbase64\s+(-d|--decode)\b|\$\(curl|`curl/, 'runs hidden code'],
 ];
 
+/** `rm -r` whose every target is inside .orca-tmp/ (no ..), after the task folder became ".". */
+const SCRATCH_RM = /(^|[;&|]\s*)rm\s+(?:-[a-zA-Z]+\s+)*(?:(?:\.\/)?\.orca-tmp(?:\/(?:(?!\.\.)[^\s;&|'"`$])*)?\s*)+(?=$|[;&|])/g;
+
 /** Harmless setup agents often prefix (Node version managers): not "outside the folder". */
 const SETUP = /(^|[;&|]\s*)(source|\.)\s+(~|\$HOME)\/\.nvm\/nvm\.sh\b[^;&|]*/g;
 
@@ -48,6 +51,8 @@ export function alwaysYours(command: string, folders: readonly string[] = []): s
   if (DEFAULT_DENY.some((p) => matchesPattern(command, p))) return 'on the deny list';
   let c = command.replace(SETUP, '$1true');
   for (const f of [...folders].filter(Boolean).sort((a, b) => b.length - a.length)) c = c.split(f.replace(/\/+$/, '')).join('.');
+  // Deleting inside the task's scratch folder (.orca-tmp/) is the agent's own business.
+  c = c.replace(SCRATCH_RM, '$1true');
   for (const [re, why] of ALWAYS_YOURS) if (re.test(c)) return why;
   return null;
 }

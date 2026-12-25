@@ -116,7 +116,10 @@ export function inbox(ctx: OrcaContext, nowMs = Date.now()): InboxItem[] {
   // Check later: manual checks of finished tasks (they didn't hold the verdict), until you say you checked them.
   for (const t of listTasks(ctx.db, { statuses: ['DONE', 'COMMITTED', 'PUSHED'] })) {
     if (nowMs - Date.parse(t.updatedAt) > 30 * 86_400_000 || hasEvent(ctx.db, t.id, 'task.checked')) continue;
-    const later = readEvidence(taskLogDir(ctx.paths, t.id))?.card?.later ?? [];
+    const ev = readEvidence(taskLogDir(ctx.paths, t.id));
+    // Notes of a task orca finished by itself (auto_finish_with_notes): you never saw them at review.
+    const notes = ev?.verdict === 'verified_notes' && hasEvent(ctx.db, t.id, 'finish.auto') ? ev.reasons.map((r) => `note: ${r}`) : [];
+    const later = [...(ev?.card?.later ?? []), ...notes];
     if (later.length) items.push({ task: taskLabel(t.id), kind: 'check-later', what: `check later: ${later.join('; ')}`, commands: [`orca checked ${taskLabel(t.id)}   (once you've checked)`] });
   }
   // Intake (docs/intake.md): task drafts waiting for your OK, questions to send.

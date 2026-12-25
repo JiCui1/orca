@@ -49,4 +49,8 @@ describe('agent prompt', () => {
     expect(p).toContain('Criterion 2 is checked in a browser: orca opens /signup on the local site, runs: fill #postal "A1A 1A1"; click #continue, then checks the page shows "8:30am to 5:00pm" and no longer shows "4:30pm" (case and spacing ignored).');
     expect(p.indexOf('Criterion 2 is checked')).toBeLessThan(p.indexOf('=== END TASK'));
   });
+
+  it('gives the agent a scratch folder instead of /tmp', () => {
+    expect(initialPrompt(task)).toContain('go in .orca-tmp/ in this folder ($TMPDIR points');
+  });
 });

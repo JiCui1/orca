@@ -39,10 +39,13 @@ export function autoFinishBlocker(ctx: OrcaContext, id: number): string | null {
   }
   if (task.status !== 'REVIEW_READY') return `it is ${task.status}`;
   if (task.verificationSkipped || task.skipTests) return 'its tests were not run';
-  if (task.evidenceVerdict !== 'verified') return `its verdict is ${task.evidenceVerdict ?? 'missing'}, not plain verified`;
-  // A feature's last step: every earlier step (its work is in this commit) must have been plain verified too.
-  const weak = continuedFrom(ctx, id).find((s) => s.verificationSkipped || s.skipTests || s.evidenceVerdict !== 'verified');
-  if (weak) return `step T${weak.id} of this feature was ${weak.verificationSkipped || weak.skipTests ? 'not tested' : (weak.evidenceVerdict ?? 'without evidence')}, not plain verified`;
+  // With projects.auto_finish_with_notes, "verified, with notes" finishes too: the notes go on your "check later" list.
+  const good = (v: string | null) => v === 'verified' || (v === 'verified_notes' && ctx.settings.projects.auto_finish_with_notes);
+  const want = ctx.settings.projects.auto_finish_with_notes ? 'verified (with or without notes)' : 'plain verified';
+  if (!good(task.evidenceVerdict)) return `its verdict is ${task.evidenceVerdict ?? 'missing'}, not ${want}`;
+  // A feature's last step: every earlier step (its work is in this commit) must have been verified the same way.
+  const weak = continuedFrom(ctx, id).find((s) => s.verificationSkipped || s.skipTests || !good(s.evidenceVerdict));
+  if (weak) return `step T${weak.id} of this feature was ${weak.verificationSkipped || weak.skipTests ? 'not tested' : (weak.evidenceVerdict ?? 'without evidence')}, not ${want}`;
   return null;
 }
 

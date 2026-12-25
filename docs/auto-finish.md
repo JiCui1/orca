@@ -27,7 +27,10 @@ finish:
 
 Manual checks don't stop it: a task whose other checks are proven is
 verified, and its manual checks go on your **check later** list
-(docs/verification.md). Waits for you instead: "verified, with notes", "needs your eyes", "not done",
+(docs/verification.md). With `projects.auto_finish_with_notes: true`,
+"verified, with notes" finishes too, and its notes (a test that couldn't be
+shown failing first, a low reviewer concern, a lockfile change) go on the same
+list as `note: …`, since you never saw them at review. Waits for you instead: "verified, with notes", "needs your eyes", "not done",
 tests skipped, or a task on its own branch (work projects and PRs are never
 finished automatically). A push that fails (behind the remote, no network)
 leaves the task committed and says why. `finish.after` failures are reported,

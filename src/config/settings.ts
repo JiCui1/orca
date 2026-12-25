@@ -109,6 +109,8 @@ const SettingsSchema = z.object({
       direct_roots: z.array(z.string()).default([]),
       /** Projects that work on their base branch finish plain "verified" tasks by themselves: commit, push, finish.after (docs/auto-finish.md). */
       auto_finish: z.boolean().default(false),
+      /** ...also "verified, with notes" tasks; their notes go on your "check later" list (docs/auto-finish.md). */
+      auto_finish_with_notes: z.boolean().default(false),
       /**
        * Orca confirms a project's test setup itself when fixed rules pass every line its test
        * commands actually run (Makefile targets and package scripts resolved; only known test,

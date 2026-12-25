@@ -27,6 +27,7 @@ import { type OrcaContext, projectForTask, rulesFor } from './context.ts';
 import { continuationOf, continuedFrom } from './dependencies.ts';
 import type { RunTracker } from './tracker.ts';
 import { prepareTestDb } from './test-db-step.ts';
+import { prepareScratch } from '../workspace/scratch.ts';
 import { mainCheckoutBlocker, prepareWorkspace } from './workspace.ts';
 
 /** Effective priority: +1 per hour waiting, so low priority work is never starved. */
@@ -141,6 +142,8 @@ async function startAgent(ctx: OrcaContext, taskId: number, tracker: RunTracker)
   });
 
   const kind = task.sessionId && task.pendingFeedback ? 'resume' : 'start';
+  // The agent's scratch folder ($TMPDIR): emptied for a fresh start, kept when it resumes.
+  const scratch = prepareScratch(ws.path, kind === 'start');
   const logDir = taskLogDir(ctx.paths, task.id);
   const attemptDir = join(logDir, `run-${Date.now()}`);
   const run = insertRun(ctx.db, {
@@ -157,7 +160,7 @@ async function startAgent(ctx: OrcaContext, taskId: number, tracker: RunTracker)
     settings: ctx.settings,
     workspace: ws.path,
     rules: rulesFor(ctx, project, testRules),
-    env: workspaceEnv(projectEnv(project.cfg)),
+    env: workspaceEnv(projectEnv(project.cfg), { TMPDIR: scratch }),
     attempt: run.attempt,
   };
   const spec =
