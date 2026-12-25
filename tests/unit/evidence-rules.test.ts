@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 // The fixed rules behind the evidence verdict (docs/verification.md):
 // integrity checks on a diff, per-criterion status, and the verdict.
 
@@ -106,5 +109,18 @@ describe('reviewer answers', () => {
     expect(parseReview('```json\n{not json\n```')).toBeNull();
     expect(citedFile('../etc/passwd:1', '/tmp')).toBeNull();
     expect(citedFile('/etc/passwd', '/tmp')).toBeNull();
+  });
+
+  it('accepts citations of several places at once (seen from real reviewers)', async () => {
+    const { citedFile } = await import('../../src/verification/review.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'orca-cite-'));
+    mkdirSync(join(dir, 'docs'));
+    writeFileSync(join(dir, 'PROGRESS.md'), 'x');
+    writeFileSync(join(dir, 'docs/art.md'), 'x');
+    expect(citedFile('PROGRESS.md:13-15,172,480', dir)).toBe('PROGRESS.md');
+    expect(citedFile('missing.ts:3; docs/art.md:106; PROGRESS.md:2', dir)).toBe('docs/art.md');
+    expect(citedFile('`docs/art.md:4`, PROGRESS.md:9', dir)).toBe('docs/art.md');
+    expect(citedFile('../etc/passwd:1; /etc/hosts', dir)).toBeNull();
+    expect(citedFile('nothing.go:1, other.go:2', dir)).toBeNull();
   });
 });

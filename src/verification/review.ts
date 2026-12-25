@@ -111,10 +111,17 @@ export function parseReview(text: string | null): { criteria: ReviewItem[]; conc
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : undefined);
 
 /** A "path:line" (or path) that exists in the checkout; null if it doesn't. */
+/**
+ * The first file the reviewer cited that exists in the checkout. Citations come as
+ * "a.go:12", "a.go:12-20", "PROGRESS.md:13-15,172,480" or several at once ("a.go:10; b.go:20").
+ */
 export function citedFile(where: string | undefined, checkout: string): string | null {
-  const path = where?.replace(/:\d+(?:-\d+)?$/, '').replace(/^\.\//, '');
-  if (!path || path.startsWith('/') || path.split('/').includes('..')) return null;
-  return existsSync(join(checkout, path)) ? path : null;
+  for (const part of (where ?? '').split(/[;\s]+|,(?!\d)/)) {
+    const path = part.replace(/^[`'"(]+|[`'").]+$/g, '').replace(/:[\d,\s-]*$/, '').replace(/^\.\//, '');
+    if (!path || path.startsWith('/') || path.split('/').includes('..')) continue;
+    if (existsSync(join(checkout, path))) return path;
+  }
+  return null;
 }
 
 /**
