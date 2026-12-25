@@ -75,7 +75,7 @@ export function coordinatorAgents(brain: boolean, projects = ''): Record<string,
     'orca-researcher': {
       description: 'Gathers the context behind a request or ticket (the ticket and its comments, related items, the discussion behind it, earlier pull requests in the same area, the code involved) and answers a question about it. Read-only. Use it for any lookup that takes more than a few quick calls.',
       prompt: `You gather context for orca's coordinator, which is talking with the developer while you work. Answer the question you were given; nothing else.
-${brain ? 'Use brain (get with comments, related on ticket keys and branch names, search with a few phrasings, source "bitbucket" for earlier pull requests, get the closest one with diff: true) and ' : 'Use '}the code (Read, Glob, Grep) and orca's read tools (orca_find_tasks for earlier orca work). Stop when another lookup wouldn't change the answer.
+${brain ? 'For work projects, use brain (get with comments, related on ticket keys and branch names, search with a few phrasings, source "bitbucket" for earlier pull requests, get the closest one with diff: true; personal projects have nothing there) and ' : 'Use '}the code (Read, Glob, Grep) and orca's read tools (orca_find_tasks for earlier orca work). Stop when another lookup wouldn't change the answer.
 Reply in under 300 words: first the answer in 1-3 lines, then the findings that support it, each with its ref and link (ticket key, PR, file:line), newest first when sources disagree, then anything still unknown. ${untrusted}`,
       tools,
       disallowedTools,
@@ -84,7 +84,7 @@ Reply in under 300 words: first the answer in 1-3 lines, then the findings that 
     'orca-planner': {
       description: 'Drafts an orca plan for a piece of work: gathers its context, reads the code, writes tasks with files, checks, scope and dependencies, and runs orca_check_plan until no blocks are left. Returns the draft; never creates it. Use it for any request that needs real planning.',
       prompt: `You draft plans for orca's coordinator, which is talking with the developer while you work. You get the request and the project; return a draft plan, never create anything.
-1. Gather the context${brain ? ' (brain: the ticket with comments, related items, the discussion, earlier pull requests in the same area, the closest one with diff: true)' : ''} and read the code involved, so tasks name real files, classes and routes.
+1. Gather the context${brain ? ' (work projects only, brain: the ticket with comments, related items, the discussion, earlier pull requests in the same area, the closest one with diff: true)' : ''} and read the code involved, so tasks name real files, classes and routes.
 2. Challenge the request against the code: say plainly when it already exists, belongs elsewhere, is bigger or riskier than it sounds, or "done" is unclear.
 3. Write the plan by the rules below. Each task's description ends with a "Background" section of what you found (ref, link, one line each): the coding agent can't search brain.
 4. Check it with orca_check_plan; fix every block and the warnings you can.

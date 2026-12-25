@@ -135,7 +135,7 @@ makes sure a Laravel project's tests use a test database
 
    **Context and confidence** (`tests/unit/review-confidence.test.ts`,
    `tests/integration/review-confidence.test.ts`). With brain set up
-   (`coordinator.brain_mcp`), the reviewer gathers the context itself
+   (`coordinator.brain_mcp`), on work projects the reviewer gathers the context itself
    instead of relying on the task text: the ticket with its comments,
    related items on the ticket key and branch, the discussion behind it,
    and earlier pull requests in the same area. It judges the change against
@@ -145,7 +145,9 @@ makes sure a Laravel project's tests use a test database
    projects): Claude Code allow-lists them; OpenCode gets every other tool
    brain lists switched off by name (`src/workspace/brain-tools.ts`), and no
    brain at all if that list can't be read. Personal projects without a
-   ticket skip this: brain holds work history.
+   Personal projects (those that work directly on their base branch) skip
+   it: brain only holds work history, they have no context outside your
+   computer.
    Every review also gives a **confidence** (0-100) that the change
    correctly and completely resolves the issue, with a reason. After a fix
    round the second review scores afresh and the card shows both
@@ -155,6 +157,27 @@ makes sure a Laravel project's tests use a test database
    task needs your eyes, below `note_below` (75) it's a note, and a low
    score in the first round sends the reviewer's reason back to the agent
    like any finding.
+
+   **Whole-plan review** (`src/scheduler/plan-review-step.ts`,
+   `src/verification/plan-review.ts`, `tests/integration/plan-review.test.ts`;
+   per project `evidence.plan_review_fixes`, default 1). A plan of several
+   tasks gets one more review when its last task is done: after that task's
+   own tests and review, once every other task of the plan has settled (in
+   review, finished, committed, pushed, carried on by a later step, failed or
+   canceled), and before you're notified. The reviewer sees the plan's goal,
+   every task with its checks and where its code is (this checkout, a commit,
+   or another branch), and the whole diff from before the plan's first task,
+   and looks for what one-task reviews miss: parts that don't fit together,
+   something no task did, the same thing done twice or differently,
+   leftovers, tests that cover parts but not the whole flow. On work projects
+   it gathers the ticket's context first, as above. It answers with concerns
+   and a confidence for the whole. Its findings join the last task's report
+   (`whole P<n>: ...`; they can only lower it), and a high concern or
+   confidence below `block_below` goes back to that task's agent (it has the
+   feature in its folder; findings in another task's code are answered
+   "other task: T<id>"). After the last round the card shows
+   `Whole P<n> (8 tasks): 85/100 (was 40 before the fixes): ...`. Plans of
+   one task skip it; `evidence.review: off` turns it off with the task review.
 4. **Behavior checks** (done, as smoke checks: `src/scheduler/smoke-step.ts`,
    `tests/integration/evidence-smoke.test.ts`). Not through `orca preview`:
    that re-points *your* local site, so orca never does it on its own.

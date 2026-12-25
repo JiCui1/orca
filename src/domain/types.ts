@@ -46,6 +46,8 @@ export interface Task {
   repairAttempts: number;
   /** Fix rounds the reviewer's findings sent it back for (evidence.review_fixes). */
   reviewFixes: number;
+  /** Fix rounds the whole-plan review sent this (the plan's last) task back for (evidence.plan_review_fixes). */
+  planReviewFixes: number;
   /** Harness session id of the current agent conversation, for resume. */
   sessionId: string | null;
   workspacePath: string | null;

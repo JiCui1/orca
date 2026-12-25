@@ -79,6 +79,32 @@ export function testRunSince(ctx: OrcaContext, taskId: number, since: string, ou
  * records its verdict on the task. Returns null when there is nothing to
  * compare (no worktree).
  */
+/** The review card, with how each earlier step of the feature (its work is in this diff) came out. */
+function cardFor(ctx: OrcaContext, task: Task, ev: Evidence): NonNullable<Evidence['card']> {
+  const card = buildCard(ev, siteUrlFor(ctx, task));
+  for (const step of continuedFrom(ctx, task.id)) {
+    const how = step.verificationSkipped || step.skipTests ? 'tests NOT run' : step.evidenceVerdict ? VERDICT_WORDS[step.evidenceVerdict] : 'no evidence';
+    card.checked.push(`earlier step T${step.id} (${step.title}): ${how}`);
+    if (how !== VERDICT_WORDS.verified) card.watch.push(`T${step.id} was ${how}: orca evidence T${step.id}`);
+  }
+  return card;
+}
+
+/**
+ * Adds the whole-plan review to a plan's last task's report: its findings join the checks
+ * (they can only lower the verdict), the card shows it, and the report is written again.
+ */
+export function addPlanReview(ctx: OrcaContext, task: Task, ev: Evidence, planReview: NonNullable<Evidence['planReview']>, findings: readonly IntegrityFinding[]): Evidence {
+  const checks = [...ev.checks.filter((c) => !c.id.startsWith('plan-')), ...findings];
+  const { verdict, reasons } = verdictOf(ev.criteria, checks, ev.tests);
+  const out: Evidence = { ...ev, checks, verdict, reasons, planReview, generatedAt: new Date().toISOString() };
+  out.card = cardFor(ctx, task, out);
+  writeEvidence(taskLogDir(ctx.paths, task.id), out);
+  updateTask(ctx.db, task.id, { evidenceVerdict: verdict });
+  recordEvent(ctx.db, 'evidence.recorded', { taskId: task.id, payload: { verdict, tree: ev.tree, reasons: reasons.length, planReview: planReview.outcome } });
+  return out;
+}
+
 export function recordEvidence(
   ctx: OrcaContext,
   task: Task,
@@ -113,13 +139,7 @@ export function recordEvidence(
     },
     agentClaim: agentClaim(ctx, task),
   };
-  ev.card = buildCard(ev, siteUrlFor(ctx, task));
-  // The last step of a feature is where you review it: say how each earlier step (its work is in this diff) came out.
-  for (const step of continuedFrom(ctx, task.id)) {
-    const how = step.verificationSkipped || step.skipTests ? 'tests NOT run' : step.evidenceVerdict ? VERDICT_WORDS[step.evidenceVerdict] : 'no evidence';
-    ev.card.checked.push(`earlier step T${step.id} (${step.title}): ${how}`);
-    if (how !== VERDICT_WORDS.verified) ev.card.watch.push(`T${step.id} was ${how}: orca evidence T${step.id}`);
-  }
+  ev.card = cardFor(ctx, task, ev);
   writeEvidence(taskLogDir(ctx.paths, task.id), ev);
   updateTask(ctx.db, task.id, { evidenceVerdict: verdict });
   recordEvent(ctx.db, 'evidence.recorded', { taskId: task.id, payload: { verdict, tree, reasons: reasons.length } });

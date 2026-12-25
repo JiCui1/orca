@@ -70,19 +70,22 @@ export class FakeRunner implements AgentRunner {
    * The reviewer's answer: the JSON in a ```fake-review block of the task
    * description (default: assesses nothing). "GARBAGE" answers without
    * JSON; "WRITE" edits a file (a reviewer breaking its read-only rules); a
-   * JSON array gives one answer per review round.
+   * JSON array gives one answer per review round. A whole-plan review reads
+   * a ```fake-plan-review block the same way.
    */
-  buildReview(ctx: RunnerContext): SpawnSpec {
-    let raw = /```fake-review\s*\n([\s\S]*?)```/.exec(ctx.task.description)?.[1]?.trim() ?? '{"criteria": [], "concerns": []}';
+  buildReview(ctx: RunnerContext, prompt = ''): SpawnSpec {
+    const whole = prompt.includes('Your job is the WHOLE');
+    const block = whole ? 'fake-plan-review' : 'fake-review';
+    let raw = new RegExp('```' + block + '\\s*\\n([\\s\\S]*?)```').exec(ctx.task.description)?.[1]?.trim() ?? '{"criteria": [], "concerns": []}';
     // A JSON array: one answer per review round (the last one repeats).
     if (raw.startsWith('[')) {
       const rounds = JSON.parse(raw) as unknown[];
-      raw = JSON.stringify(rounds[Math.min(ctx.task.reviewFixes, rounds.length - 1)]);
+      raw = JSON.stringify(rounds[Math.min(whole ? ctx.task.planReviewFixes : ctx.task.reviewFixes, rounds.length - 1)]);
     }
     const json = (s: string) => `Reviewed.\n\`\`\`json\n${s}\n\`\`\``;
     const turn: FakeTurn =
       raw === 'GARBAGE' ? { text: 'Looks fine to me!' } : raw === 'WRITE' ? { text: json('{"criteria": [], "concerns": []}'), write: { 'REVIEWER_WAS_HERE.txt': 'x' } } : { text: json(raw) };
-    return { cmd: process.execPath, args: [SCRIPT, `review-${ctx.task.id}`, JSON.stringify(turn)], cwd: ctx.workspace, env: ctx.env };
+    return { cmd: process.execPath, args: [SCRIPT, `${whole ? 'plan-review' : 'review'}-${ctx.task.id}`, JSON.stringify(turn)], cwd: ctx.workspace, env: ctx.env };
   }
 
   private spec(ctx: RunnerContext, sessionId: string): SpawnSpec {

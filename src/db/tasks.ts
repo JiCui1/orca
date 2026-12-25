@@ -96,6 +96,7 @@ export type TaskPatch = Partial<
     | 'pendingFeedback'
     | 'repairAttempts'
     | 'reviewFixes'
+    | 'planReviewFixes'
     | 'sessionId'
     | 'workspacePath'
     | 'homeBranch'
@@ -124,6 +125,7 @@ const COLUMN: Record<keyof TaskPatch, string> = {
   pendingFeedback: 'pending_feedback',
   repairAttempts: 'repair_attempts',
   reviewFixes: 'review_fixes',
+  planReviewFixes: 'plan_review_fixes',
   sessionId: 'session_id',
   workspacePath: 'workspace_path',
   homeBranch: 'home_branch',

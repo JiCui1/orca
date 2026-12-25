@@ -121,6 +121,7 @@ export function retryTask(ctx: OrcaContext, id: number, opts: RetryOptions = {})
       sessionId: switching || opts.fresh ? null : task.sessionId,
       repairAttempts: 0,
       reviewFixes: 0,
+      planReviewFixes: 0,
       pendingFeedback: [note, opts.message ?? 'Continue the task.'].join('\n'),
       currentActivity: null,
     },
@@ -166,7 +167,7 @@ export function rejectTask(ctx: OrcaContext, id: number, feedback: string): void
   proposeLesson(ctx, task, 'rejected', feedback);
   transitionTask(ctx.db, id, 'READY', {
     from: ['REVIEW_READY', 'DONE'],
-    patch: { pendingFeedback: humanFeedback(feedback), repairAttempts: 0, reviewFixes: 0, verifiedTree: null, notice: null },
+    patch: { pendingFeedback: humanFeedback(feedback), repairAttempts: 0, reviewFixes: 0, planReviewFixes: 0, verifiedTree: null, notice: null },
     event: { rejected: true },
   });
 }

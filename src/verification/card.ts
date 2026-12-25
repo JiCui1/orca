@@ -20,6 +20,8 @@ export interface ReviewCard {
   later: string[];
   /** The reviewer's confidence that the change resolves the issue as asked, and why (its last round). */
   confidence: { score: number; before?: number; why?: string; sources: string[] } | null;
+  /** The whole-plan review, on a plan's last task. */
+  plan?: { id: number; tasks: number; outcome: string; score?: number; before?: number; why?: string; summary?: string; detail?: string } | null;
 }
 
 const firstSentences = (text: string, max = 240) => {
@@ -56,7 +58,11 @@ export function buildCard(ev: Omit<Evidence, 'card'>, siteUrl: string | null): R
   const tryIt = notes?.steps.length || notes?.page ? { url: siteUrl && notes?.page ? `${siteUrl.replace(/\/+$/, '')}${notes.page}` : (notes?.page ?? siteUrl), steps: notes?.steps ?? [] } : null;
   const r = ev.review?.outcome === 'done' ? ev.review : undefined;
   const confidence = r?.confidence !== undefined ? { score: r.confidence, ...(r.confidenceBefore !== undefined ? { before: r.confidenceBefore } : {}), ...(r.confidenceWhy ? { why: r.confidenceWhy } : {}), sources: (r.sources ?? []).map((x) => `${x.ref}: ${x.note}`) } : null;
-  return { changed, changedBy, size, checked, tryIt, watch, later: followUps(ev.criteria), confidence };
+  const p = ev.planReview;
+  const plan = p
+    ? { id: p.plan, tasks: p.tasks.length, outcome: p.outcome, ...(p.confidence !== undefined ? { score: p.confidence } : {}), ...(p.confidenceBefore !== undefined ? { before: p.confidenceBefore } : {}), ...(p.confidenceWhy ? { why: p.confidenceWhy } : {}), ...(p.notes?.summary ? { summary: p.notes.summary } : {}), ...(p.detail ? { detail: p.detail } : {}) }
+    : null;
+  return { changed, changedBy, size, checked, tryIt, watch, later: followUps(ev.criteria), confidence, plan };
 }
 
 /** The card as plain lines (CLI, notifications). */
@@ -71,6 +77,14 @@ export function cardLines(card: ReviewCard): string[] {
     const c = card.confidence;
     out.push(`Confident ${c.score}/100${c.before !== undefined ? ` (was ${c.before} before the fixes)` : ''}${c.why ? `: ${c.why}` : ''}`);
     c.sources.slice(0, 4).forEach((x, i) => out.push(`${i ? '          ' : 'Context   '}${x}`));
+  }
+  if (card.plan) {
+    const p = card.plan;
+    out.push(
+      p.outcome === 'done'
+        ? `Whole P${p.id} (${p.tasks} tasks): ${p.score !== undefined ? `${p.score}/100${p.before !== undefined ? ` (was ${p.before} before the fixes)` : ''}${p.why ? `: ${p.why}` : ''}` : 'reviewed, no score'}`
+        : `Whole P${p.id} (${p.tasks} tasks): not reviewed (${p.detail ?? p.outcome})`,
+    );
   }
   card.watch.forEach((w, i) => out.push(`${i ? '          ' : 'Watch     '}${w}`));
   card.later.forEach((w, i) => out.push(`${i ? '          ' : 'Later     '}${w}`));

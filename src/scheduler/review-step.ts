@@ -21,7 +21,7 @@ import type { CriterionResult, ProofRun, TestRun } from '../verification/evidenc
 import type { IntegrityFinding } from '../verification/integrity.ts';
 import { agentClaim, type ChangeCheck } from '../verification/report.ts';
 import { reReviewNote } from '../verification/review-fixes.ts';
-import { applyReview, parseReview, type Review, reviewPrompt } from '../verification/review.ts';
+import { applyReview, parseReview, type Review, type ReviewContext, reviewPrompt } from '../verification/review.ts';
 import { git, gitTry, statusPorcelain } from '../workspace/git.ts';
 import { SNAPSHOT_ENV } from '../workspace/merge-check.ts';
 import { projectEnv } from '../workspace/node-version.ts';
@@ -53,8 +53,8 @@ export async function reviewerBrain(ctx: OrcaContext, harness: AgentType): Promi
 }
 
 /** The confidence of the task's last completed review (the round before this one). */
-function lastConfidence(ctx: OrcaContext, taskId: number): number | undefined {
-  const row = ctx.db.prepare("SELECT payload FROM events WHERE task_id = ? AND type = 'review.completed' ORDER BY id DESC LIMIT 1").get(taskId) as { payload: string } | undefined;
+function lastConfidence(ctx: OrcaContext, taskId: number, type: string): number | undefined {
+  const row = ctx.db.prepare('SELECT payload FROM events WHERE task_id = ? AND type = ? ORDER BY id DESC LIMIT 1').get(taskId, type) as { payload: string } | undefined;
   const c = row ? (JSON.parse(row.payload) as { confidence?: number | null }).confidence : null;
   return typeof c === 'number' ? c : undefined;
 }
@@ -81,29 +81,60 @@ export async function reviewChange(
   const notRun = (review: Review): Reviewed => ({ review, ...applyReview(criteria, findings, review, '') });
   if (typeof pick !== 'string') return notRun({ agent: '-', outcome: 'skipped', detail: pick.none, criteria: [], concerns: [] });
 
+  const rules = { block: cfg.evidence.review_confidence.block_below, note: cfg.evidence.review_confidence.note_below };
+  const res = await runReviewer(ctx, task, cfg, pick, tracker, {
+    label: 'review',
+    from: change.diff.from,
+    to: change.diff.to,
+    round: task.reviewFixes + 1,
+    prompt: (diff, start, context) => reviewPrompt(task, criteria, findings, tests, proof, diff, start, agentRules(readPlaybook(ctx.paths, cfg.name)), task.reviewFixes > 0 ? reReviewNote(agentClaim(ctx, task)) : '', context),
+    apply: (review, dir) => ({ review, ...applyReview(criteria, findings, review, dir, rules) }),
+  });
+  if (res === null) return null;
+  if ('failed' in res) return notRun({ agent: pick, outcome: 'failed', detail: res.failed, criteria: [], concerns: [], log: res.log });
+  return res;
+}
+
+export interface ReviewerRun<T> {
+  /** 'review' (one task) or 'plan-review' (the whole plan): log names, events. */
+  label: 'review' | 'plan-review';
+  /** Trees: the code before, and the code to review. */
+  from: string;
+  to: string;
+  /** 1 for the first review, 2 after a fix round. */
+  round: number;
+  prompt: (diff: string, startCommit: string, context: ReviewContext | null) => string;
+  /** Applied while the checkout still exists (citations are checked against it). */
+  apply: (review: Review, dir: string) => T;
+}
+
+/**
+ * Runs the reviewer (the other harness, read-only) in a temporary detached
+ * checkout of `to`; null when orca is stopping, `failed` with why otherwise.
+ */
+export async function runReviewer<T>(ctx: OrcaContext, task: Task, cfg: ProjectConfig, pick: AgentType, tracker: RunTracker, run: ReviewerRun<T>): Promise<T | { failed: string; log: string } | null> {
   const repo = cfg.repository;
-  const dir = join(ctx.settings.workspace_root, cfg.name, `.orca-review-T${task.id}`);
-  const log = join(taskLogDir(ctx.paths, task.id), `review-${Date.now()}.jsonl`);
+  const dir = join(ctx.settings.workspace_root, cfg.name, `.orca-${run.label}-T${task.id}`);
+  const log = join(taskLogDir(ctx.paths, task.id), `${run.label}-${Date.now()}.jsonl`);
   const remove = () => {
     if (existsSync(dir)) gitTry(repo, ['worktree', 'remove', '--force', dir]);
     rmSync(dir, { recursive: true, force: true });
     gitTry(repo, ['worktree', 'prune']);
   };
-  const failed = (detail: string): Reviewed => notRun({ agent: pick, outcome: 'failed', detail, criteria: [], concerns: [], log });
+  const failed = (detail: string) => ({ failed: detail, log });
   try {
-    updateTask(ctx.db, task.id, { currentActivity: `review: ${pick} checks the change` });
-    const startCommit = git(repo, ['commit-tree', change.diff.from, '-m', 'orca review: starting code'], SNAPSHOT_ENV);
-    const afterCommit = git(repo, ['commit-tree', change.diff.to, '-p', startCommit, '-m', "orca review: the agent's code"], SNAPSHOT_ENV);
+    updateTask(ctx.db, task.id, { currentActivity: run.label === 'plan-review' ? `review: ${pick} checks the whole plan` : `review: ${pick} checks the change` });
+    const startCommit = git(repo, ['commit-tree', run.from, '-m', 'orca review: starting code'], SNAPSHOT_ENV);
+    const afterCommit = git(repo, ['commit-tree', run.to, '-p', startCommit, '-m', "orca review: the agent's code"], SNAPSHOT_ENV);
     remove();
     git(repo, ['worktree', 'add', '--detach', '-q', dir, afterCommit]);
     const diff = git(dir, ['diff', '--no-color', startCommit, 'HEAD']);
     const runner = ctx.runnerFor(pick);
-    // brain holds work history (trackers, pull requests): a personal project without a ticket has nothing there.
-    const ticket = ticketOfTask(ctx, task.id);
-    const brain = ticket || !worksOnBase(ctx.settings, cfg) ? await reviewerBrain(ctx, pick) : null;
-    const context = brain ? { ticket, branch: task.pushBranch ?? task.branchName, project: brainProjectOf(ctx, cfg.name) } : null;
+    // brain holds work history (trackers, pull requests, discussions): only work projects have context there.
+    const brain = worksOnBase(ctx.settings, cfg) ? null : await reviewerBrain(ctx, pick);
+    const context = brain ? { ticket: ticketOfTask(ctx, task.id), branch: task.pushBranch ?? task.branchName, project: brainProjectOf(ctx, cfg.name) } : null;
     const rctx = { task, project: cfg, settings: ctx.settings, workspace: dir, rules: reviewRules(), env: workspaceEnv(projectEnv(cfg)), attempt: 1, ...(brain ? { brain } : {}) };
-    const spec = runner.buildReview(rctx, reviewPrompt(task, criteria, findings, tests, proof, diff, startCommit.slice(0, 12), agentRules(readPlaybook(ctx.paths, cfg.name)), task.reviewFixes > 0 ? reReviewNote(agentClaim(ctx, task)) : '', context));
+    const spec = runner.buildReview(rctx, run.prompt(diff, startCommit.slice(0, 12), context));
     const res = await runLogged(spec, log, cfg.evidence.review_timeout_minutes * 60_000);
     if (tracker.shuttingDown) return null;
     if (res.timedOut) return failed(`the reviewer timed out after ${cfg.evidence.review_timeout_minutes} min`);
@@ -112,14 +143,13 @@ export async function reviewChange(
     if (out.rateLimited) return failed(`the reviewer hit a usage limit (${out.error ?? ''})`.trim());
     const parsed = parseReview(out.finalText);
     if (!parsed) return failed(out.error ? `the reviewer failed: ${out.error.slice(0, 200)}` : 'the reviewer gave no readable answer');
-    const before = task.reviewFixes > 0 ? lastConfidence(ctx, task.id) : undefined;
+    const before = run.round > 1 ? lastConfidence(ctx, task.id, `${run.label}.completed`) : undefined;
     const review: Review = { agent: pick, outcome: 'done', ...parsed, ...(before !== undefined ? { confidenceBefore: before } : {}), log };
-    const applied = applyReview(criteria, findings, review, dir, { block: cfg.evidence.review_confidence.block_below, note: cfg.evidence.review_confidence.note_below });
-    recordEvent(ctx.db, 'review.completed', {
+    recordEvent(ctx.db, `${run.label}.completed`, {
       taskId: task.id,
-      payload: { agent: pick, met: parsed.criteria.filter((c) => c.verdict === 'met').length, notMet: parsed.criteria.filter((c) => c.verdict === 'not_met').length, concerns: parsed.concerns.length, confidence: parsed.confidence ?? null, round: task.reviewFixes + 1, brain: Boolean(brain) },
+      payload: { agent: pick, met: parsed.criteria.filter((c) => c.verdict === 'met').length, notMet: parsed.criteria.filter((c) => c.verdict === 'not_met').length, concerns: parsed.concerns.length, confidence: parsed.confidence ?? null, round: run.round, brain: Boolean(brain) },
     });
-    return { review, ...applied };
+    return run.apply(review, dir);
   } catch (err) {
     return failed(`review could not run: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`);
   } finally {

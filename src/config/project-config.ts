@@ -120,6 +120,12 @@ export const ProjectConfigSchema = z.object({
        */
       review_fixes: z.number().int().min(0).max(3).default(1),
       /**
+       * When a plan's last task is done, one more review of the whole plan's code against the
+       * plan's goal (and the ticket): its findings go back to that task's agent this many times
+       * (1: review, fix, review again). Plans of one task skip it.
+       */
+      plan_review_fixes: z.number().int().min(0).max(3).default(1),
+      /**
        * The reviewer's confidence (0-100) that the change resolves the issue as asked: below
        * block_below the task needs your eyes, below note_below it's a note. It never raises a verdict.
        */

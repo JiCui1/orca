@@ -76,3 +76,28 @@ describe('reviewer context and confidence', () => {
     expect(new ClaudeRunner().buildReview(base, 'p').args).not.toContain('--mcp-config');
   });
 });
+
+describe('whole-plan review prompt and feedback', () => {
+  it('lists every task with where its code is, asks about the whole, gathers context only when given', async () => {
+    const { planReviewPrompt, planFixFeedback } = await import('../../src/verification/plan-review.ts');
+    const t = (id: number, status: string, extra: object = {}) => ({ id, title: `part ${id}`, status, acceptanceCriteria: '1. works', criteriaJson: null, commitSha: null, pushBranch: null, branchName: null, ...extra }) as unknown as Task;
+    const tasks = [t(1, 'CONTINUED'), t(2, 'PUSHED', { commitSha: 'abcdef1234567890' }), t(3, 'REVIEW_READY')];
+    const base = { plan: { id: 4, title: 'Checkout', goal: 'one-page checkout', createdAt: '' }, tasks, finalId: 3, inCheckout: new Set([1, 3]), diff: 'd', startCommit: 'abc', reply: null };
+    const p = planReviewPrompt({ ...base, context: null });
+    expect(p).toContain('split into 3 tasks');
+    expect(p).toContain('T1 part 1 (continued; in this checkout (an earlier step))');
+    expect(p).toContain('T2 part 2 (pushed; commit abcdef123456 (git show abcdef123456))');
+    expect(p).toContain('T3 part 3 (review_ready; in this checkout (the last task))');
+    expect(p).toContain('Goal: one-page checkout');
+    expect(p).not.toContain('GATHER THE CONTEXT');
+    expect(planReviewPrompt({ ...base, context: { ticket: 'ACME-9', project: 'acme-site' } })).toContain('get "ACME-9" with comments');
+    expect(planReviewPrompt({ ...base, context: null, reply: 'fixed: wired' })).toContain('This is a second review of the whole');
+
+    expect(planFixFeedback(done({ confidence: 90, concerns: [{ severity: 'low', what: 'naming' }] }), 3)).toBeNull();
+    const fb = planFixFeedback(done({ confidence: 40, confidenceWhy: 'step 2 output is never read', concerns: [{ severity: 'high', what: 'checkout never calls pay()', where: 'src/c.ts:9' }] }), 3);
+    expect(fb).toContain('last task of a plan of 3 tasks');
+    expect(fb).toContain('- checkout never calls pay() (src/c.ts:9)');
+    expect(fb).toContain('only 40/100 confident the tasks together resolve the goal: step 2 output is never read');
+    expect(fb).toContain('"other task: T<id>"');
+  });
+});

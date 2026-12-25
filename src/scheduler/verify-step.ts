@@ -24,6 +24,7 @@ import { verificationFeedback } from '../runners/prompt.ts';
 import { VERDICT_WORDS, type Evidence } from '../verification/evidence.ts';
 import { checkChange, integrityFeedback, recordEvidence, testRunSince } from '../verification/report.ts';
 import { finalEvidence } from './evidence-step.ts';
+import { planReviewStage } from './plan-review-step.ts';
 import { reviewFixFeedback } from '../verification/review-fixes.ts';
 import { preflight, runVerification } from '../verification/verify.ts';
 import { workingTreeHash } from '../workspace/git.ts';
@@ -148,9 +149,12 @@ async function verifyTask(ctx: OrcaContext, taskId: number, tracker: RunTracker)
     // as it was when verified; commit later requires the same source tree.
     recordEvent(ctx.db, 'verification.passed', { taskId });
     const tests = { ...testRunSince(ctx, taskId, since, 'passed'), flaky: result.flaky, ...(result.skipped.length ? { skipped: result.skipped } : {}) };
-    const ev = await finalEvidence(ctx, task, project.cfg, treeBefore, change, tests, timeoutMs, tracker);
-    if (ev === 'stopped') return;
-    if (reviewFixRound(ctx, getTask(ctx.db, taskId), project.cfg.evidence.review_fixes, ev)) return;
+    const own = await finalEvidence(ctx, task, project.cfg, treeBefore, change, tests, timeoutMs, tracker);
+    if (own === 'stopped') return;
+    if (reviewFixRound(ctx, getTask(ctx.db, taskId), project.cfg.evidence.review_fixes, own)) return;
+    // The plan's last task: one more review of the whole plan's code against its goal.
+    const ev = await planReviewStage(ctx, getTask(ctx.db, taskId), project.cfg, treeBefore, own, tracker);
+    if (ev === 'stopped' || ev === 'sent_back') return;
     transitionTask(ctx.db, taskId, 'REVIEW_READY', {
       from: ['VERIFYING'],
       patch: { verifiedTree: treeBefore, verificationSkipped: 0, verifyApprovedTree: null, currentActivity: null },

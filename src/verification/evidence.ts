@@ -81,6 +81,8 @@ export interface Evidence {
   proof?: ProofRun[];
   /** The independent reviewer's answer (step 3), if one ran or was skipped. */
   review?: Review;
+  /** The whole-plan review, on a plan's last task: every task's work together against the plan's goal. */
+  planReview?: Review & { plan: number; tasks: number[] };
   /** Smoke checks that ran (step 4): output log and files they attached. */
   smoke?: SmokeRun[];
   /** Screenshot checks: the PNGs and their text checks. */
