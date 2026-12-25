@@ -150,7 +150,7 @@ VERIFYING, project in manual test mode → BLOCKED verify_manual → orca verify
 | `orca clean --orphans` | Remove worktree folders no task owns |
 | `orca task delete <id> [--force]` | Stop a task, save its changes as a patch, remove its worktree and branch (history kept) |
 | `orca disk [--sizes] [--janitor]` | Worktrees, when each is auto-removed, orphans, logs; `--janitor` cleans up now |
-| `orca chat [--agent claude\|opencode] [-c] [--print]` | Start the coordinator: one chat that plans and tracks tasks (see below) |
+| `orca chat [--agent claude\|opencode] [-c \| -r [id]] [--print]` | Start the coordinator: one chat that plans and tracks tasks (see below). `-c` continues the last chat; `-r` picks an earlier one (or reopens it by session id), always with orca's tools attached. Reopen orca chats this way, not with `claude --resume`, which starts without orca's tools and prompt |
 | `orca inbox [--json]` | Everything waiting on you, with the command to run |
 | `orca sessions [words…] [-p project] [--days n]` / `orca sessions show <id>` | Earlier Claude Code sessions you ran outside orca: what they did and where their work is now |
 | `orca task add … --start-from <branch>` | Continue an existing branch instead of starting from the base branch |

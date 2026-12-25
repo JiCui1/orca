@@ -103,6 +103,19 @@ describe('coordinator launch', () => {
     expect(JSON.parse(oc.env.OPENCODE_CONFIG_CONTENT!).agent['orca-coordinator'].prompt).not.toContain('Stay responsive');
   });
 
+  it('reopens an earlier chat: a picker or an id, always with orca attached', () => {
+    const build = (agent: 'claude' | 'opencode', session?: string | true, resume?: boolean) => buildCoordinator(paths, defaultSettings(), [project], { agent, session, resume }).args;
+    const pick = build('claude', true);
+    expect(pick).toContain('--resume');
+    expect(pick).toContain('--mcp-config');
+    expect(after(build('claude', '5ac38415-6c97-431c-8326-eff93bc60ff1'), '--resume')).toBe('5ac38415-6c97-431c-8326-eff93bc60ff1');
+    expect(build('claude', undefined, true)).toContain('--continue');
+    expect(build('claude')).not.toContain('--resume');
+    expect(after(build('opencode', 'ses_abc123'), '--session')).toBe('ses_abc123');
+    expect(() => build('opencode', true)).toThrow(/pass the id/);
+    expect(() => build('claude', '--dangerously-skip-permissions')).toThrow(/not a session id/);
+  });
+
   it('opencode: standalone with an injected coordinator agent that cannot edit', () => {
     const spec = buildCoordinator(paths, defaultSettings(), [project], { agent: 'opencode', resume: true });
     expect(spec.args).toEqual(['--standalone', '--continue']);

@@ -104,6 +104,8 @@ export interface CoordinatorOptions {
   agent: 'claude' | 'opencode';
   /** Continue the previous coordinator conversation. */
   resume?: boolean;
+  /** Reopen an earlier coordinator conversation: its id, or true to pick one (Claude Code's picker; OpenCode needs the id). */
+  session?: string | true;
 }
 
 export function coordinatorDir(paths: OrcaPaths): string {
@@ -130,6 +132,8 @@ export function chatDirs(projects: readonly ProjectConfig[], roots: readonly str
 }
 
 export function buildCoordinator(paths: OrcaPaths, settings: Settings, projects: ProjectConfig[], opts: CoordinatorOptions): SpawnSpec {
+  if (opts.session !== undefined && typeof opts.session === 'string' && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(opts.session)) throw new Error(`not a session id: ${opts.session}`);
+  if (opts.session === true && opts.agent === 'opencode') throw new Error('OpenCode has no session picker here: pass the id (orca chat --resume <id>; opencode session list shows them)');
   const cwd = coordinatorDir(paths);
   mkdirSync(cwd, { recursive: true });
   const brain = settings.coordinator.brain_mcp;
@@ -152,7 +156,7 @@ export function buildCoordinator(paths: OrcaPaths, settings: Settings, projects:
       '--allowedTools', 'Read', 'Glob', 'Grep', 'TodoWrite', ...[...READ_TOOLS, ...WRITE_TOOLS].map((t) => `mcp__orca__${t}`), ...(brain ? BRAIN_READ_TOOLS.map((t) => `mcp__brain__${t}`) : []), ...DEFAULT_ALLOW.map((p) => `Bash(${p})`),
       '--disallowedTools', 'Edit', 'Write', 'NotebookEdit', ...COORDINATOR_DENY.map((p) => `Bash(${p})`),
       ...(c.model ? ['--model', c.model] : []),
-      ...(opts.resume ? ['--continue'] : []),
+      ...(opts.session === true ? ['--resume'] : opts.session ? ['--resume', opts.session] : opts.resume ? ['--continue'] : []),
     ];
     return { cmd: c.binary, args, cwd, env };
   }
@@ -179,7 +183,7 @@ export function buildCoordinator(paths: OrcaPaths, settings: Settings, projects:
   // --standalone: the shared background service ignores per-launch config.
   return {
     cmd: settings.agents.opencode.binary,
-    args: ['--standalone', ...(opts.resume ? ['--continue'] : [])],
+    args: ['--standalone', ...(typeof opts.session === 'string' ? ['--session', opts.session] : opts.resume ? ['--continue'] : [])],
     cwd,
     env: { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) },
   };

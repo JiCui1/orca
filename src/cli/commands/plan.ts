@@ -71,15 +71,16 @@ export function registerPlanCommands(program: Command): void {
     .description('talk to the orca coordinator (an interactive Claude Code or OpenCode session that plans and tracks tasks)')
     .option('--agent <agent>', 'claude | opencode (default: coordinator.agent in settings)')
     .option('-c, --continue', 'continue the previous coordinator conversation')
+    .option('-r, --resume [id]', 'reopen an earlier coordinator conversation: pick one from the list, or give its session id')
     .option('--print', 'print the command instead of starting it')
     .option('--no-scheduler', 'do not start the scheduler in the background if it is off')
     .option('--no-panel', 'inside tmux or Rex: do not open the orca panel next to the chat')
-    .action(async (o: { agent?: string; continue?: boolean; print?: boolean; scheduler: boolean; panel: boolean }) => {
+    .action(async (o: { agent?: string; continue?: boolean; resume?: string | true; print?: boolean; scheduler: boolean; panel: boolean }) => {
       const ctx = createContext();
       const agent = o.agent ?? ctx.settings.coordinator.agent;
       if (agent !== 'claude' && agent !== 'opencode') throw new Error('--agent must be claude or opencode');
       const projects = listProjects(ctx.db).map((p) => loadProject(ctx, p.name).cfg);
-      const spec = buildCoordinator(ctx.paths, ctx.settings, projects, { agent, resume: o.continue });
+      const spec = buildCoordinator(ctx.paths, ctx.settings, projects, { agent, resume: o.continue, session: o.resume });
       if (o.print) return printJson({ cmd: spec.cmd, args: spec.args, cwd: spec.cwd, OPENCODE_CONFIG_CONTENT: spec.env.OPENCODE_CONFIG_CONTENT });
       if (o.scheduler) {
         // The scheduler outlives the chat: tasks keep running after you exit.
