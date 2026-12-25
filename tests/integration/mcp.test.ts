@@ -87,6 +87,12 @@ describe('MCP server', () => {
 
     const call = async (args: Record<string, unknown>) => (await client.callTool({ name: 'orca_add_project', arguments: args })) as { isError?: boolean; content: { text: string }[] };
     expect((await call({ path: repo, name: 'brain2' })).content[0]!.text).toContain('already registered as project brain');
+    // A registered project whose folder was deleted doesn't block adding others.
+    const gone = makeRepo(join(env.root, 'gone')).repo;
+    expect((await call({ path: gone, name: 'gone' })).isError).toBeFalsy();
+    rmSync(gone, { recursive: true, force: true });
+    const next = makeRepo(join(env.root, 'next')).repo;
+    expect((await call({ path: next, name: 'next' })).isError).toBeFalsy();
     expect((await call({ path: join(repo, 'sub') })).isError).toBe(true); // not a repository top folder
     expect((await call({ path: env.root, name: '../escape' })).isError).toBe(true); // names can't leave the projects folder
     // No way to pass verification commands, auto mode or setup commands.

@@ -98,7 +98,15 @@ export function addProjectFromChat(ctx: OrcaContext, path: string, opts: ChatPro
   const repo = resolve(expandHome(path));
   if (!existsSync(repo)) throw new Error(`folder not found: ${repo}`);
   if (!isRepoRoot(repo)) throw new Error(`${repo} is not the top folder of a git repository`);
-  const known = listProjects(ctx.db).find((p) => realpathSync(loadProjectConfig(p.configPath).repository) === realpathSync(repo));
+  const here = realpathSync(repo);
+  // A registered project whose folder or config is gone can't be this one: skip it instead of failing the add.
+  const known = listProjects(ctx.db).find((p) => {
+    try {
+      return realpathSync(loadProjectConfig(p.configPath).repository) === here;
+    } catch {
+      return false;
+    }
+  });
   if (known) throw new Error(`${repo} is already registered as project ${known.name}`);
   const commands = suggestVerifyCommands(repo);
   const verify = commands.map(commandToString);
