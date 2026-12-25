@@ -17,7 +17,7 @@ import { makeEnv, runUntil, type TestEnv } from '../helpers.ts';
 
 const DAY = 86_400_000;
 const review = (confidence: number) => `{"criteria": [{"n": 1, "verdict": "met", "where": "src/a.txt:1"}], "concerns": [], "confidence": ${confidence}}`;
-const description = (confidence: number) => `Do it.\n\`\`\`fake-agent\n${JSON.stringify([{ write: { 'src/a.txt': 'good\n' } }])}\n\`\`\`\n\`\`\`fake-review\n${review(confidence)}\n\`\`\`\n`;
+const description = (confidence: number, text = 'good\n') => `Do it.\n\`\`\`fake-agent\n${JSON.stringify([{ write: { 'src/a.txt': text } }])}\n\`\`\`\n\`\`\`fake-review\n${review(confidence)}\n\`\`\`\n`;
 
 function personal(): TestEnv {
   return makeEnv({
@@ -29,8 +29,8 @@ function personal(): TestEnv {
   });
 }
 
-async function finishedByOrca(env: TestEnv, confidence = 90) {
-  const t = createTask(env.ctx, { project: 'demo', title: 'Make a good', agent: 'fake', description: description(confidence), checks: [{ text: 'a.txt is good', check: 'review' }] });
+async function finishedByOrca(env: TestEnv, confidence = 90, text = 'good\n') {
+  const t = createTask(env.ctx, { project: 'demo', title: 'Make a good', agent: 'fake', description: description(confidence, text), checks: [{ text: 'a.txt is good', check: 'review' }] });
   return runUntil(env, t.id, ['PUSHED']);
 }
 
@@ -80,5 +80,15 @@ describe('outcome tracking', () => {
     markChecked(env.ctx, t.id, 'the email never arrived');
     expect(calibration(env.ctx.db).misses[0]).toMatchObject({ task: `T${t.id}`, confidence: 70, why: ['a check-later failed: the email never arrived'] });
     expect(trackRecord(env.ctx, 'demo').verifiedRight).toEqual({ right: 0, of: 1 });
+  });
+
+  it('one fix counts against one task: the latest one that touched those files', async () => {
+    const env = personal();
+    const first = await finishedByOrca(env, 90);
+    const second = await finishedByOrca(env, 90, 'good\nbetter\n');
+    commitInRepo(env, 'src/a.txt', 'good\nbest\n', 'Fix a.txt');
+    detectSignals(env.ctx);
+    expect(listSignals(env.ctx.db).map((s) => [s.taskId, s.kind])).toEqual([[second.id, 'fixed_soon']]);
+    expect(first.id).not.toBe(second.id);
   });
 });
