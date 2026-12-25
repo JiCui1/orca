@@ -19,6 +19,8 @@ export class RunTracker {
   reconciling = false;
   /** Autonomous intake (scheduler/intake-step.ts): when the last pass started, and whether one is running. */
   lastIntakeAt = 0;
+  /** When orca last looked for what happened to finished work (outcome signals). */
+  lastSignalsAt = 0;
   intakeRunning = false;
   /** The reviewer is looking at a refused command (scheduler/approval-review-step.ts). */
   reviewingApproval = false;

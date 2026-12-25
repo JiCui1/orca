@@ -194,10 +194,29 @@ makes sure a Laravel project's tests use a test database
    stated only after 10 decisions; a command pattern is suggested after 5
    approvals and no denials (never broad programs, tests or migrations); auto
    test mode after 5 manual runs and no skips. Orca never applies them.
-   Reverts and bugs found later are not tracked yet. Original plan: every verdict compared with what happened later
-   (rejected, reverted, bug found); precision per project and kind of task.
-   Only then does orca suggest more freedom, one step at a time, each step
-   approved by you.
+
+   **Outcome tracking** (`src/actions/outcome-signals.ts`,
+   `src/actions/calibration.ts`, `tests/integration/outcome-tracking.test.ts`).
+   Each decision also records who made it (you, or orca finishing the task by
+   itself) and the task and whole-plan reviewers' confidence at that moment.
+   Every 6 hours the scheduler looks at what happened to work committed in the
+   last 30 days (read-only git and pull request status):
+   - **reverted**: a later commit on the base branch reverts it;
+   - **fixed soon after**: within 7 days, a commit outside the same plan
+     touches its files and says fix / bug / hotfix / broken / regression;
+   - **changes requested** on its pull request;
+   - **a check-later failed**: `orca checked T<id> --failed "<what>"`, or tell
+     orca chat.
+
+   A decision **held up** when the work was accepted unchanged and nothing
+   above happened. A task orca finished by itself counts only after a week
+   without a bad signal (pending until then): nobody looked at it, so time is
+   the check. `orca trust` shows, per project, how often each verdict held up,
+   the same by the reviewer's confidence (below 50 / 50-74 / 75-89 / 90+) and
+   the whole-plan review's, and the latest misses with why. "Verified held up
+   N/M" is what intake's auto mode and the trust suggestions use. This is
+   what to look at before trusting a verdict or tuning
+   `evidence.review_confidence`.
 
 After that: noticing what you do outside orca, a per-project playbook,
 triage from Jira/Basecamp/DoneDone, and a spec check before tasks start.

@@ -30,6 +30,7 @@ import { autoResumeAgents } from '../actions/agents.ts';
 import { maybeReviewApprovals } from './approval-review-step.ts';
 import { RunTracker } from './tracker.ts';
 import { retryUnconfirmed, startPendingVerifications } from './verify-step.ts';
+import { maybeDetectSignals } from './signals-step.ts';
 
 export class Scheduler {
   readonly tracker = new RunTracker();
@@ -56,6 +57,7 @@ export class Scheduler {
     maybeReconcile(this.ctx, this.tracker);
     endAutoPreviews(this.ctx);
     maybeIntake(this.ctx, this.tracker);
+    maybeDetectSignals(this.ctx, this.tracker);
     maybeReviewApprovals(this.ctx, this.tracker);
     retryUnconfirmed(this.ctx, this.tracker);
     startPendingVerifications(this.ctx, this.tracker);

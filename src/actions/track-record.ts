@@ -16,11 +16,12 @@ import { similarPatterns } from '../policy/similar-rule.ts';
 import type { OrcaContext } from '../scheduler/context.ts';
 import { readEvidence } from '../verification/evidence.ts';
 import { gitTry, workingTreeHash } from '../workspace/git.ts';
+import { calibration, type Calibration } from './calibration.ts';
 import { proposeLesson } from './playbook.ts';
 import { loadProject } from './projects.ts';
 
 /** Records the human's decision on a task with a verdict. Never throws: it must not block the decision. */
-export function recordOutcome(ctx: OrcaContext, task: Task, outcome: OutcomeKind): void {
+export function recordOutcome(ctx: OrcaContext, task: Task, outcome: OutcomeKind, by: 'you' | 'orca' = 'you'): void {
   if (!task.evidenceVerdict) return;
   try {
     const ev = readEvidence(taskLogDir(ctx.paths, task.id));
@@ -31,7 +32,8 @@ export function recordOutcome(ctx: OrcaContext, task: Task, outcome: OutcomeKind
       const files = (gitTry(ws!, ['diff', '--name-only', ev.tree, now]) ?? '').split('\n').filter(Boolean);
       proposeLesson(ctx, task, 'edited', files.slice(0, 5).join(', ') || 'files');
     }
-    insertOutcome(ctx.db, { taskId: task.id, projectId: task.projectId, verdict: task.evidenceVerdict, outcome, edited });
+    const conf = (r: { outcome: string; confidence?: number } | undefined) => (r?.outcome === 'done' ? (r.confidence ?? null) : null);
+    insertOutcome(ctx.db, { taskId: task.id, projectId: task.projectId, verdict: task.evidenceVerdict, outcome, edited, decidedBy: by, confidence: conf(ev?.review), planConfidence: conf(ev?.planReview) });
   } catch {
     // the track record is best effort
   }
@@ -57,6 +59,8 @@ export interface TrackRecord {
   verdicts: VerdictStats[];
   /** Of the tasks orca called verified (incl. with notes), how many you accepted unchanged. */
   verifiedRight: { right: number; of: number };
+  /** How verification predicted what happened: by verdict and by reviewer confidence, and the misses. */
+  outcomes: Calibration;
   /** Why tasks were canceled (orca stop --reason, panel x). */
   cancelReasons: { reason: string; count: number }[];
   suggestions: Suggestion[];
@@ -84,13 +88,16 @@ function verdictStats(rows: ReturnType<typeof listOutcomes>): VerdictStats[] {
 export function trackRecord(ctx: OrcaContext, projectName: string): TrackRecord {
   const { row, cfg } = loadProject(ctx, projectName);
   const verdicts = verdictStats(listOutcomes(ctx.db, row.id));
-  const v = verdicts.filter((s) => s.verdict === 'verified' || s.verdict === 'verified_notes');
-  const of = v.reduce((n, s) => n + s.decisions, 0);
-  const right = v.reduce((n, s) => n + s.asIs, 0);
+  // "Right" means it held up: accepted unchanged and nothing went wrong later (reverted, fixed soon after,
+  // changes requested, a failed check-later). Tasks orca finished by itself count once they've settled.
+  const outcomes = calibration(ctx.db, row.id);
+  const v = outcomes.verdicts.filter((r) => r.label === 'verified' || r.label === 'verified, with notes');
+  const of = v.reduce((n, r) => n + r.of, 0);
+  const right = v.reduce((n, r) => n + r.held, 0);
   const suggestions: Suggestion[] = [];
 
   if (of >= 10 && right / of >= 0.95) suggestions.push({ kind: 'info', text: `"verified" has been right ${right} of ${of} times here: verified tasks can get a lighter review.` });
-  else if (of >= MIN_FOR_FREEDOM && right / of < 0.8) suggestions.push({ kind: 'warn', text: `"verified" was wrong ${of - right} of ${of} times here (you edited, rejected or canceled): write more test checks before trusting it.` });
+  else if (of >= MIN_FOR_FREEDOM && right / of < 0.8) suggestions.push({ kind: 'warn', text: `"verified" didn't hold up ${of - right} of ${of} times here (you edited, rejected or canceled it, or it was reverted or fixed soon after): write more test checks before trusting it.` });
   else if (of < 10) suggestions.push({ kind: 'info', text: `${of} verified task${of === 1 ? '' : 's'} decided so far; orca needs at least 10 before it says how far to trust "verified" here.` });
 
   // Commands you keep approving and never deny: offer the "similar" pattern (never for broad programs, tests, migrations: similarPatterns refuses those).
@@ -130,7 +137,7 @@ export function trackRecord(ctx: OrcaContext, projectName: string): TrackRecord 
       suggestions.push({ kind: 'freedom', text: `you ran the tests by hand ${ran} times and never skipped them: orca project confirm-tests ${cfg.name}, then set verification.mode: auto in ${row.configPath}, so they run on their own` });
     }
   }
-  return { project: cfg.name, verdicts, verifiedRight: { right, of }, cancelReasons, suggestions };
+  return { project: cfg.name, verdicts, verifiedRight: { right, of }, outcomes, cancelReasons, suggestions };
 }
 
 export function allTrackRecords(ctx: OrcaContext): TrackRecord[] {

@@ -43,12 +43,12 @@ export function registerTaskTools(server: McpServer, ctx: OrcaContext): void {
   server.registerTool(
     'orca_mark_checked',
     {
-      description: 'The human did a finished task\'s manual checks (its "check later" items in orca_inbox): takes it off their list. Only when the human says they checked it.',
-      inputSchema: { id: z.string() },
+      description: 'The human did a finished task\'s manual checks (its "check later" items in orca_inbox): takes it off their list. Pass failed (their words) when one didn\'t work: it goes in the track record as verification missing something. Only when the human says they checked it.',
+      inputSchema: { id: z.string(), failed: z.string().max(500).optional() },
     },
-    safe(({ id }: { id: string }) => {
-      markChecked(ctx, parseTaskId(id));
-      return { task: id.toUpperCase(), checked: true };
+    safe(({ id, failed }: { id: string; failed?: string }) => {
+      markChecked(ctx, parseTaskId(id), failed);
+      return { task: id.toUpperCase(), checked: true, ...(failed ? { failed } : {}) };
     }),
   );
 

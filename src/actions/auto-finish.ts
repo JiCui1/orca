@@ -58,10 +58,10 @@ export async function autoFinish(ctx: OrcaContext, id: number, opts: { model?: T
   const done: string[] = [];
   if (!task.onBase) {
     // A branch of a personal project: committed, merged into the base branch (merge commit), base pushed.
-    done.push(...(await mergeTask(ctx, id, { model: opts.model })).done);
+    done.push(...(await mergeTask(ctx, id, { model: opts.model, by: 'orca' })).done);
   } else {
     const message = (await draft(ctx, id, 'commit', { regen: true, model: opts.model })).text;
-    const sha = commitTask(ctx, id, message);
+    const sha = commitTask(ctx, id, message, { by: 'orca' }); // nobody looked: the track record keeps it apart
     done.push(`committed ${sha.slice(0, 10)} "${message}"`);
     try {
       const plan = planPush(ctx, id);

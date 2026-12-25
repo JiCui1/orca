@@ -2,6 +2,7 @@
 // the human supplies the commit message and confirms the branch name.
 
 import { recordEvent } from '../db/events.ts';
+import { insertSignal } from '../db/outcomes.ts';
 import { getTask, transitionTask } from '../db/tasks.ts';
 import type { Task } from '../domain/types.ts';
 import { type OrcaContext, projectForTask } from '../scheduler/context.ts';
@@ -48,7 +49,7 @@ export function markDone(ctx: OrcaContext, id: number): void {
  * or later, once you marked it done). Refuses if
  * files changed after verification passed (unless force).
  */
-export function commitTask(ctx: OrcaContext, id: number, message: string, opts: { force?: boolean } = {}): string {
+export function commitTask(ctx: OrcaContext, id: number, message: string, opts: { force?: boolean; by?: 'you' | 'orca' } = {}): string {
   const task = getTask(ctx.db, id);
   if (task.status !== 'REVIEW_READY' && task.status !== 'DONE') throw new Error(`T${id} is ${task.status}; only tasks in review or done can be committed`);
   if (task.commitSha) throw new Error(`T${id} is already committed (${task.commitSha.slice(0, 10)})`);
@@ -64,7 +65,7 @@ export function commitTask(ctx: OrcaContext, id: number, message: string, opts: 
   if (changed.length && !opts.force) {
     throw new Error(`files changed after verification passed:\n  ${changed.join('\n  ')}\nUse --force to commit anyway.`);
   }
-  if (task.status === 'REVIEW_READY') recordOutcome(ctx, task, 'accepted'); // from DONE: recorded when it was marked done
+  if (task.status === 'REVIEW_READY') recordOutcome(ctx, task, 'accepted', opts.by); // from DONE: recorded when it was marked done
   git(ws, ['add', '-A']);
   git(ws, ['commit', '-m', message]);
   const sha = git(ws, ['rev-parse', 'HEAD']);
@@ -160,8 +161,10 @@ export function pushTask(ctx: OrcaContext, id: number, plan: PushPlan): { mainCh
 }
 
 /** You did a finished task's manual checks ("check later"): it leaves the inbox. */
-export function markChecked(ctx: OrcaContext, id: number, note?: string): void {
+export function markChecked(ctx: OrcaContext, id: number, failed?: string): void {
   const t = getTask(ctx.db, id);
   if (!['DONE', 'COMMITTED', 'PUSHED', 'REVIEW_READY'].includes(t.status)) throw new Error(`T${id} is ${t.status}: only finished tasks have checks to do later`);
-  recordEvent(ctx.db, 'task.checked', { taskId: id, payload: note ? { note } : {} });
+  recordEvent(ctx.db, 'task.checked', { taskId: id, payload: failed ? { failed } : {} });
+  // The track record: a failed check means verification missed something.
+  insertSignal(ctx.db, { taskId: id, projectId: t.projectId, kind: failed ? 'check_failed' : 'check_ok', detail: failed ?? '' });
 }

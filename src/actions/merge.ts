@@ -89,7 +89,7 @@ export interface MergeResult {
 }
 
 /** `orca merge T<id>` (and automatic finish of a branch task): commit if needed, merge into the base branch, push it. */
-export async function mergeTask(ctx: OrcaContext, id: number, opts: { message?: string; model?: TextModel } = {}): Promise<MergeResult> {
+export async function mergeTask(ctx: OrcaContext, id: number, opts: { message?: string; model?: TextModel; by?: 'you' | 'orca' } = {}): Promise<MergeResult> {
   let task = getTask(ctx.db, id);
   const why = mergeBlocker(ctx, task);
   if (why) throw new Error(why);
@@ -97,7 +97,7 @@ export async function mergeTask(ctx: OrcaContext, id: number, opts: { message?: 
   const done: string[] = [];
   if (!task.commitSha) {
     const message = opts.message?.trim() || (await draft(ctx, id, 'commit', { regen: true, model: opts.model })).text;
-    const sha = commitTask(ctx, id, message);
+    const sha = commitTask(ctx, id, message, { by: opts.by });
     done.push(`committed ${sha.slice(0, 10)} "${message.split('\n')[0]}"`);
     task = getTask(ctx.db, id);
   }
@@ -159,7 +159,7 @@ export async function finishTask(ctx: OrcaContext, id: number, opts: { message?:
   const done: string[] = [];
   if (!task.commitSha) {
     const message = opts.message?.trim() || (await draft(ctx, id, 'commit', { regen: true, model: opts.model })).text;
-    const sha = commitTask(ctx, id, message);
+    const sha = commitTask(ctx, id, message); // you asked for it: your decision
     done.push(`committed ${sha.slice(0, 10)} "${message.split('\n')[0]}"`);
   }
   const plan = planPush(ctx, id);

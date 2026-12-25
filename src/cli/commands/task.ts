@@ -184,9 +184,10 @@ export function registerTaskCommands(program: Command): void {
 
   program
     .command('checked <id>')
-    .description("you did a finished task's manual checks (its \"check later\" list in the inbox)")
-    .action((id: string) => {
-      markChecked(createContext(), parseTaskId(id));
-      console.log(`${id.toUpperCase()}: checked, off your list`);
+    .description("you did a finished task's manual checks (its \"check later\" list in the inbox); --failed if one didn't hold (it goes in the track record)")
+    .option('--failed <what>', "what didn't work")
+    .action((id: string, o: { failed?: string }) => {
+      markChecked(createContext(), parseTaskId(id), o.failed);
+      console.log(`${id.toUpperCase()}: ${o.failed ? 'recorded as failed (orca trust shows it), off your list' : 'checked, off your list'}`);
     });
 }
