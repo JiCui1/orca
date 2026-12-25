@@ -120,6 +120,13 @@ export const ProjectConfigSchema = z.object({
        */
       review_fixes: z.number().int().min(0).max(3).default(1),
       /**
+       * The reviewer's confidence (0-100) that the change resolves the issue as asked: below
+       * block_below the task needs your eyes, below note_below it's a note. It never raises a verdict.
+       */
+      review_confidence: z
+        .object({ block_below: z.number().min(0).max(100).default(50), note_below: z.number().min(0).max(100).default(75) })
+        .prefault({}),
+      /**
        * Smoke checks you write (step 4): named commands that show behavior
        * tests can't, e.g. a request against a route, or a script that saves a
        * screenshot. A criterion with check "smoke" names one. They run in the

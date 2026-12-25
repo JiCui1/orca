@@ -104,7 +104,7 @@ describe('reviewer answers', () => {
   it('reads the last json block and drops malformed items', async () => {
     const { parseReview, citedFile } = await import('../../src/verification/review.ts');
     const text = 'Thinking...\n```json\n{"criteria": []}\n```\nFinal:\n```json\n{"criteria": [{"n": 1, "verdict": "met", "where": "a.ts:3"}, {"n": "x", "verdict": "met"}, {"n": 2, "verdict": "maybe"}], "concerns": [{"severity": "critical", "what": "x"}, {"what": 5}]}\n```';
-    expect(parseReview(text)).toEqual({ criteria: [{ n: 1, verdict: 'met', where: 'a.ts:3', why: undefined }], concerns: [{ severity: 'low', what: 'x', where: undefined }], notes: { summary: undefined, page: undefined, steps: [], risks: [] } });
+    expect(parseReview(text)).toEqual({ criteria: [{ n: 1, verdict: 'met', where: 'a.ts:3', why: undefined }], concerns: [{ severity: 'low', what: 'x', where: undefined }], notes: { summary: undefined, page: undefined, steps: [], risks: [] }, sources: [] });
     expect(parseReview('no json here')).toBeNull();
     expect(parseReview('```json\n{not json\n```')).toBeNull();
     expect(citedFile('../etc/passwd:1', '/tmp')).toBeNull();

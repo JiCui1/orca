@@ -27,6 +27,8 @@ export interface OrcaContext {
   capture?: Capture;
   /** The command reviewer model (default: approvals.reviewer through OpenCode; tests inject a fake). */
   commandReviewer?: CommandReviewer;
+  /** Lists brain's MCP tools (default: asks the server; tests inject a fake). */
+  brainTools?: (server: { command: string; args: string[] }) => Promise<string[] | null>;
 }
 
 export function createContext(overrides: Partial<OrcaContext> = {}): OrcaContext {
@@ -41,6 +43,7 @@ export function createContext(overrides: Partial<OrcaContext> = {}): OrcaContext
     resources: overrides.resources ?? sampleResources,
     ...(overrides.capture ? { capture: overrides.capture } : {}),
     ...(overrides.commandReviewer ? { commandReviewer: overrides.commandReviewer } : {}),
+    ...(overrides.brainTools ? { brainTools: overrides.brainTools } : {}),
   };
 }
 

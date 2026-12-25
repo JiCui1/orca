@@ -15,6 +15,7 @@ import type { OrcaPaths } from '../config/paths.ts';
 import { DEFAULT_ALLOW, DEFAULT_DENY } from '../policy/command-policy.ts';
 import { sanitizedEnv } from '../runners/env.ts';
 import type { SpawnSpec } from '../supervisor/process.ts';
+import { BRAIN_READ_TOOLS } from '../workspace/brain-tools.ts';
 import { coordinatorPrompt, GOOD_TASKS, projectList } from './prompt.ts';
 import { worksOnBase } from '../actions/task-branches.ts';
 import { finishesItself } from '../actions/auto-finish.ts';
@@ -55,7 +56,7 @@ export const READ_TOOLS = [
 export const WRITE_TOOLS = ['orca_create_plan', 'orca_create_task', 'orca_cancel_task', 'orca_retry_task', 'orca_finish_task', 'orca_mark_checked'];
 
 /** brain's MCP tools (all read-only lookups of the human's work history), when settings coordinator.brain_mcp is set. */
-export const BRAIN_READ_TOOLS = ['search', 'get', 'related', 'recent', 'projects'];
+export { BRAIN_READ_TOOLS } from '../workspace/brain-tools.ts';
 
 /**
  * Helpers orca chat hands slow work to, so the chat stays free while they

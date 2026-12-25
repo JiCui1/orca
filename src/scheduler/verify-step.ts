@@ -172,7 +172,7 @@ async function verifyTask(ctx: OrcaContext, taskId: number, tracker: RunTracker)
   sendBack(ctx, task, verificationFeedback(result.failures), 'verification keeps failing');
 }
 
-const verdictNote = (ev: Evidence | null): string => (ev ? ` (${VERDICT_WORDS[ev.verdict]})` : '');
+const verdictNote = (ev: Evidence | null): string => (ev ? ` (${VERDICT_WORDS[ev.verdict]}${ev.review?.confidence !== undefined ? `, reviewer ${ev.review.confidence}/100 confident` : ''})` : '');
 
 /** A step whose next step continues it: no notification, preview or automatic finish (recorded as step.passed). */
 function quietStep(ctx: OrcaContext, taskId: number): boolean {
@@ -191,7 +191,8 @@ function featureNote(ctx: OrcaContext, taskId: number): string {
 /** The reviewer found something real-looking: back to the agent to check and fix, `rounds` times at most. True when sent back. */
 function reviewFixRound(ctx: OrcaContext, task: Task, rounds: number, ev: Evidence | null): boolean {
   if (task.reviewFixes >= rounds) return false;
-  const feedback = reviewFixFeedback(ev?.review, ev?.criteria ?? []);
+  const conf = projectForTask(ctx, task).cfg.evidence.review_confidence;
+  const feedback = reviewFixFeedback(ev?.review, ev?.criteria ?? [], { block: conf.block_below, note: conf.note_below });
   if (!feedback) return false;
   const round = task.reviewFixes + 1;
   transitionTask(ctx.db, task.id, 'REPAIRING', {
@@ -199,7 +200,7 @@ function reviewFixRound(ctx: OrcaContext, task: Task, rounds: number, ev: Eviden
     patch: { reviewFixes: round, pendingFeedback: feedback, verifyApprovedTree: null, currentActivity: `reviewer's findings: agent checks them (round ${round}/${rounds})` },
     event: { reviewFix: round },
   });
-  recordEvent(ctx.db, 'review.sent_back', { taskId: task.id, payload: { round, notMet: ev?.review?.criteria.filter((c) => c.verdict === 'not_met').length ?? 0, high: ev?.review?.concerns.filter((k) => k.severity === 'high').length ?? 0 } });
+  recordEvent(ctx.db, 'review.sent_back', { taskId: task.id, payload: { round, notMet: ev?.review?.criteria.filter((c) => c.verdict === 'not_met').length ?? 0, high: ev?.review?.concerns.filter((k) => k.severity === 'high').length ?? 0, confidence: ev?.review?.confidence ?? null } });
   return true;
 }
 

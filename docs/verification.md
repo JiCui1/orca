@@ -132,6 +132,29 @@ makes sure a Laravel project's tests use a test database
    the last round the task reaches review with whatever is still open. Steps
    of a feature get their rounds too. `orca retry` / `orca reject` start
    the count again.
+
+   **Context and confidence** (`tests/unit/review-confidence.test.ts`,
+   `tests/integration/review-confidence.test.ts`). With brain set up
+   (`coordinator.brain_mcp`), the reviewer gathers the context itself
+   instead of relying on the task text: the ticket with its comments,
+   related items on the ticket key and branch, the discussion behind it,
+   and earlier pull requests in the same area. It judges the change against
+   the issue as asked, so criteria that missed part of the ask, or
+   contradict a later decision in the comments, come back as concerns.
+   It gets brain's read lookups only (search, get, related, recent,
+   projects): Claude Code allow-lists them; OpenCode gets every other tool
+   brain lists switched off by name (`src/workspace/brain-tools.ts`), and no
+   brain at all if that list can't be read. Personal projects without a
+   ticket skip this: brain holds work history.
+   Every review also gives a **confidence** (0-100) that the change
+   correctly and completely resolves the issue, with a reason. After a fix
+   round the second review scores afresh and the card shows both
+   ("Confident 82/100 (was 45 before the fixes): ..."), with the sources it
+   found; chat and notifications report it too. It can only hold a task
+   back (`evidence.review_confidence`): below `block_below` (default 50) the
+   task needs your eyes, below `note_below` (75) it's a note, and a low
+   score in the first round sends the reviewer's reason back to the agent
+   like any finding.
 4. **Behavior checks** (done, as smoke checks: `src/scheduler/smoke-step.ts`,
    `tests/integration/evidence-smoke.test.ts`). Not through `orca preview`:
    that re-points *your* local site, so orca never does it on its own.

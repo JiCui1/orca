@@ -18,6 +18,8 @@ export interface ReviewCard {
   watch: string[];
   /** Manual checks: yours to do later; they didn't hold the verdict. */
   later: string[];
+  /** The reviewer's confidence that the change resolves the issue as asked, and why (its last round). */
+  confidence: { score: number; before?: number; why?: string; sources: string[] } | null;
 }
 
 const firstSentences = (text: string, max = 240) => {
@@ -52,7 +54,9 @@ export function buildCard(ev: Omit<Evidence, 'card'>, siteUrl: string | null): R
 
   const watch = [...(notes?.risks ?? []), ...(ev.verdict === 'verified' ? [] : ev.reasons)].slice(0, 5);
   const tryIt = notes?.steps.length || notes?.page ? { url: siteUrl && notes?.page ? `${siteUrl.replace(/\/+$/, '')}${notes.page}` : (notes?.page ?? siteUrl), steps: notes?.steps ?? [] } : null;
-  return { changed, changedBy, size, checked, tryIt, watch, later: followUps(ev.criteria) };
+  const r = ev.review?.outcome === 'done' ? ev.review : undefined;
+  const confidence = r?.confidence !== undefined ? { score: r.confidence, ...(r.confidenceBefore !== undefined ? { before: r.confidenceBefore } : {}), ...(r.confidenceWhy ? { why: r.confidenceWhy } : {}), sources: (r.sources ?? []).map((x) => `${x.ref}: ${x.note}`) } : null;
+  return { changed, changedBy, size, checked, tryIt, watch, later: followUps(ev.criteria), confidence };
 }
 
 /** The card as plain lines (CLI, notifications). */
@@ -62,6 +66,11 @@ export function cardLines(card: ReviewCard): string[] {
   if (card.tryIt) {
     out.push(`Try it    ${card.tryIt.url ?? '(open the page it changed)'}`);
     card.tryIt.steps.forEach((s, i) => out.push(`          ${i + 1}. ${s}`));
+  }
+  if (card.confidence) {
+    const c = card.confidence;
+    out.push(`Confident ${c.score}/100${c.before !== undefined ? ` (was ${c.before} before the fixes)` : ''}${c.why ? `: ${c.why}` : ''}`);
+    c.sources.slice(0, 4).forEach((x, i) => out.push(`${i ? '          ' : 'Context   '}${x}`));
   }
   card.watch.forEach((w, i) => out.push(`${i ? '          ' : 'Watch     '}${w}`));
   card.later.forEach((w, i) => out.push(`${i ? '          ' : 'Later     '}${w}`));

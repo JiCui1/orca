@@ -22,6 +22,11 @@ export interface RunnerContext {
   env: NodeJS.ProcessEnv;
   /** 1-based attempt number of this run for the task. */
   attempt: number;
+  /**
+   * Reviews only: brain's MCP server with its read lookups (settings coordinator.brain_mcp).
+   * `off`: the server's other tools, switched off by name where a harness can't allow-list.
+   */
+  brain?: { command: string; args: string[]; off: string[] };
 }
 
 export interface DeniedCommand {

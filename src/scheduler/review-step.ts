@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ProjectConfig } from '../config/project-config.ts';
-import { taskLogDir } from '../config/paths.ts';
+import { expandHome, taskLogDir } from '../config/paths.ts';
 import { agentRules, readPlaybook } from '../config/playbook.ts';
 import { listAgentPauses } from '../db/agents.ts';
 import { recordEvent } from '../db/events.ts';
@@ -25,6 +25,10 @@ import { applyReview, parseReview, type Review, reviewPrompt } from '../verifica
 import { git, gitTry, statusPorcelain } from '../workspace/git.ts';
 import { SNAPSHOT_ENV } from '../workspace/merge-check.ts';
 import { projectEnv } from '../workspace/node-version.ts';
+import { BRAIN_READ_TOOLS, brainToolNames } from '../workspace/brain-tools.ts';
+import { ticketOfTask } from '../actions/triage.ts';
+import { brainProjectOf } from '../actions/intake-model.ts';
+import { worksOnBase } from '../actions/task-branches.ts';
 import type { OrcaContext } from './context.ts';
 import type { RunTracker } from './tracker.ts';
 
@@ -36,6 +40,23 @@ export function reviewerFor(ctx: OrcaContext, worker: AgentType): AgentType | { 
   if (listAgentPauses(ctx.db).has(other)) return { none: `${other} is paused (usage limit), so nothing reviewed ${worker}'s work` };
   const why = ctx.runnerFor(other).unavailableReason(ctx.settings);
   return why ? { none: `${other} can't run (${why})` } : other;
+}
+
+/** brain for the reviewer (settings coordinator.brain_mcp): read lookups only. Null without brain, or when its tool list can't be read. */
+export async function reviewerBrain(ctx: OrcaContext, harness: AgentType): Promise<{ command: string; args: string[]; off: string[] } | null> {
+  const b = ctx.settings.coordinator.brain_mcp;
+  if (!b || harness === 'fake') return null;
+  const server = { command: b.command, args: b.args.map(expandHome) };
+  if (harness === 'claude') return { ...server, off: [] }; // Claude Code allow-lists the read tools itself
+  const names = await (ctx.brainTools ?? brainToolNames)(server);
+  return names ? { ...server, off: names.filter((n) => !BRAIN_READ_TOOLS.includes(n)) } : null;
+}
+
+/** The confidence of the task's last completed review (the round before this one). */
+function lastConfidence(ctx: OrcaContext, taskId: number): number | undefined {
+  const row = ctx.db.prepare("SELECT payload FROM events WHERE task_id = ? AND type = 'review.completed' ORDER BY id DESC LIMIT 1").get(taskId) as { payload: string } | undefined;
+  const c = row ? (JSON.parse(row.payload) as { confidence?: number | null }).confidence : null;
+  return typeof c === 'number' ? c : undefined;
 }
 
 export interface Reviewed {
@@ -77,8 +98,12 @@ export async function reviewChange(
     git(repo, ['worktree', 'add', '--detach', '-q', dir, afterCommit]);
     const diff = git(dir, ['diff', '--no-color', startCommit, 'HEAD']);
     const runner = ctx.runnerFor(pick);
-    const rctx = { task, project: cfg, settings: ctx.settings, workspace: dir, rules: reviewRules(), env: workspaceEnv(projectEnv(cfg)), attempt: 1 };
-    const spec = runner.buildReview(rctx, reviewPrompt(task, criteria, findings, tests, proof, diff, startCommit.slice(0, 12), agentRules(readPlaybook(ctx.paths, cfg.name)), task.reviewFixes > 0 ? reReviewNote(agentClaim(ctx, task)) : ''));
+    // brain holds work history (trackers, pull requests): a personal project without a ticket has nothing there.
+    const ticket = ticketOfTask(ctx, task.id);
+    const brain = ticket || !worksOnBase(ctx.settings, cfg) ? await reviewerBrain(ctx, pick) : null;
+    const context = brain ? { ticket, branch: task.pushBranch ?? task.branchName, project: brainProjectOf(ctx, cfg.name) } : null;
+    const rctx = { task, project: cfg, settings: ctx.settings, workspace: dir, rules: reviewRules(), env: workspaceEnv(projectEnv(cfg)), attempt: 1, ...(brain ? { brain } : {}) };
+    const spec = runner.buildReview(rctx, reviewPrompt(task, criteria, findings, tests, proof, diff, startCommit.slice(0, 12), agentRules(readPlaybook(ctx.paths, cfg.name)), task.reviewFixes > 0 ? reReviewNote(agentClaim(ctx, task)) : '', context));
     const res = await runLogged(spec, log, cfg.evidence.review_timeout_minutes * 60_000);
     if (tracker.shuttingDown) return null;
     if (res.timedOut) return failed(`the reviewer timed out after ${cfg.evidence.review_timeout_minutes} min`);
@@ -87,11 +112,12 @@ export async function reviewChange(
     if (out.rateLimited) return failed(`the reviewer hit a usage limit (${out.error ?? ''})`.trim());
     const parsed = parseReview(out.finalText);
     if (!parsed) return failed(out.error ? `the reviewer failed: ${out.error.slice(0, 200)}` : 'the reviewer gave no readable answer');
-    const review: Review = { agent: pick, outcome: 'done', ...parsed, log };
-    const applied = applyReview(criteria, findings, review, dir);
+    const before = task.reviewFixes > 0 ? lastConfidence(ctx, task.id) : undefined;
+    const review: Review = { agent: pick, outcome: 'done', ...parsed, ...(before !== undefined ? { confidenceBefore: before } : {}), log };
+    const applied = applyReview(criteria, findings, review, dir, { block: cfg.evidence.review_confidence.block_below, note: cfg.evidence.review_confidence.note_below });
     recordEvent(ctx.db, 'review.completed', {
       taskId: task.id,
-      payload: { agent: pick, met: parsed.criteria.filter((c) => c.verdict === 'met').length, notMet: parsed.criteria.filter((c) => c.verdict === 'not_met').length, concerns: parsed.concerns.length },
+      payload: { agent: pick, met: parsed.criteria.filter((c) => c.verdict === 'met').length, notMet: parsed.criteria.filter((c) => c.verdict === 'not_met').length, concerns: parsed.concerns.length, confidence: parsed.confidence ?? null, round: task.reviewFixes + 1, brain: Boolean(brain) },
     });
     return { review, ...applied };
   } catch (err) {

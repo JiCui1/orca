@@ -13,6 +13,7 @@
 //   rules, hooks and MCP servers do not apply to orca runs.
 // - `--session-id <uuid>` presets the session id; `-r <id>` resumes it.
 
+import { BRAIN_READ_TOOLS } from '../workspace/brain-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { Settings } from '../config/settings.ts';
@@ -74,11 +75,12 @@ export class ClaudeRunner implements AgentRunner {
       '--session-id', randomUUID(),
       '--setting-sources', '',
       '--strict-mcp-config',
+      ...(ctx.brain ? ['--mcp-config', JSON.stringify({ mcpServers: { brain: { type: 'stdio', command: ctx.brain.command, args: ctx.brain.args } } })] : []),
       '--permission-mode', 'dontAsk', // only the tools allowed below run; edits and everything else are refused
       '--permission-prompts', 'none',
       ...(model ? ['--model', model] : []),
       '--effort', effort,
-      '--allowedTools', 'Read', 'Glob', 'Grep', ...ctx.rules.allow.map((p) => `Bash(${p})`),
+      '--allowedTools', 'Read', 'Glob', 'Grep', ...(ctx.brain ? BRAIN_READ_TOOLS.map((t) => `mcp__brain__${t}`) : []), ...ctx.rules.allow.map((p) => `Bash(${p})`),
       '--disallowedTools', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', ...ctx.rules.deny.map((p) => `Bash(${p})`),
       '--',
       prompt,

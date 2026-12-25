@@ -59,7 +59,9 @@ export class OpenCodeRunner implements AgentRunner {
     const permission = { edit: 'deny', read: 'allow', glob: 'allow', grep: 'allow', list: 'allow', external_directory: 'deny', webfetch: 'deny', bash };
     const title = `orca review T${ctx.task.id}: ${ctx.task.title}`.slice(0, 80);
     const args = spec.args.map((a, i) => (spec.args[i - 1] === '--title' ? title : a));
-    return { ...spec, args, env: { ...spec.env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission }) } };
+    // brain's read lookups only: its other tools are switched off by name (OpenCode can't re-enable one under "brain_*": false).
+    const brain = ctx.brain ? { mcp: { brain: { type: 'local', command: [ctx.brain.command, ...ctx.brain.args], enabled: true } }, tools: Object.fromEntries(ctx.brain.off.map((t) => [`brain_${t}`, false])) } : {};
+    return { ...spec, args, env: { ...spec.env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission, ...brain }) } };
   }
 
   private spec(ctx: RunnerContext, extra: string[], message: string, pick: { model?: string; variant?: string } = {}): SpawnSpec {

@@ -69,10 +69,16 @@ export class FakeRunner implements AgentRunner {
   /**
    * The reviewer's answer: the JSON in a ```fake-review block of the task
    * description (default: assesses nothing). "GARBAGE" answers without
-   * JSON; "WRITE" edits a file (a reviewer breaking its read-only rules).
+   * JSON; "WRITE" edits a file (a reviewer breaking its read-only rules); a
+   * JSON array gives one answer per review round.
    */
   buildReview(ctx: RunnerContext): SpawnSpec {
-    const raw = /```fake-review\s*\n([\s\S]*?)```/.exec(ctx.task.description)?.[1]?.trim() ?? '{"criteria": [], "concerns": []}';
+    let raw = /```fake-review\s*\n([\s\S]*?)```/.exec(ctx.task.description)?.[1]?.trim() ?? '{"criteria": [], "concerns": []}';
+    // A JSON array: one answer per review round (the last one repeats).
+    if (raw.startsWith('[')) {
+      const rounds = JSON.parse(raw) as unknown[];
+      raw = JSON.stringify(rounds[Math.min(ctx.task.reviewFixes, rounds.length - 1)]);
+    }
     const json = (s: string) => `Reviewed.\n\`\`\`json\n${s}\n\`\`\``;
     const turn: FakeTurn =
       raw === 'GARBAGE' ? { text: 'Looks fine to me!' } : raw === 'WRITE' ? { text: json('{"criteria": [], "concerns": []}'), write: { 'REVIEWER_WAS_HERE.txt': 'x' } } : { text: json(raw) };
