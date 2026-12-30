@@ -27,6 +27,8 @@ export interface ProjectRow {
   verifyConfirmedAt: string | null;
   /** 'you' or 'orca' (projects.auto_confirm_tests): orca re-checks its own confirmation in each worktree. */
   verifyConfirmedBy: 'you' | 'orca' | null;
+  /** Set by `orca project remove` when the project has task history (archived, hidden). */
+  removedAt?: string | null;
   createdAt: string;
 }
 

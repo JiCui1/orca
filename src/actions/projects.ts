@@ -13,7 +13,7 @@ import {
 } from '../config/project-config.ts';
 import { expandHome } from '../config/paths.ts';
 import { recordEvent } from '../db/events.ts';
-import { getProjectByName, insertProject, listProjects, setVerifyConfirmation } from '../db/projects.ts';
+import { getProjectByName, getRemovedProjectByName, insertProject, listProjects, restoreProject, setVerifyConfirmation } from '../db/projects.ts';
 import type { ProjectRow } from '../domain/types.ts';
 import type { OrcaContext } from '../scheduler/context.ts';
 import { detectTestDatabase, type TestDbReport } from '../verification/test-db.ts';
@@ -98,8 +98,10 @@ export function addProject(
   const path = projectConfigPath(ctx.paths, name);
   if (existsSync(path)) throw new Error(`${path} already exists; remove it or pick another --name`);
   writeProjectConfig(path, cfg);
-  const row = insertProject(ctx.db, name, path);
-  recordEvent(ctx.db, 'project.added', { payload: { name, repository } });
+  // Removed earlier with task history (archived): adding it again brings that history back.
+  const removed = getRemovedProjectByName(ctx.db, name);
+  const row = removed ? restoreProject(ctx.db, removed.id, path) : insertProject(ctx.db, name, path);
+  recordEvent(ctx.db, 'project.added', { payload: { name, repository, ...(removed ? { restored: true } : {}) } });
   if (mode === 'auto' && cfg.verification.commands.length) {
     // Confirmed as added; a later change to the test setup (phpunit.xml, .env.testing, commands) asks again.
     const fp = verificationFingerprint(cfg);

@@ -3,6 +3,7 @@
 import type { Command } from 'commander';
 import { splitLaravelTests } from '../../actions/laravel-commands.ts';
 import { createProject } from '../../actions/project-create.ts';
+import { removeProject } from '../../actions/project-remove.ts';
 import { scanProjects } from '../../actions/project-scan.ts';
 import { addProject, confirmTests, loadProject, setProjectAliases, testSetupReport } from '../../actions/projects.ts';
 import { commandToString } from '../../config/project-config.ts';
@@ -129,6 +130,26 @@ export function registerProjectCommands(program: Command): void {
       console.log(`verify     ${cfg.verification.commands.map(commandToString).join(' && ') || c.yellow('(none)')}`);
       const confirmed = row.verifyConfirmedAt ? c.green(`confirmed ${row.verifyConfirmedAt}${row.verifyConfirmedBy === 'orca' ? ' by orca (its rules; re-checked in each worktree)' : ''}`) : c.yellow('not confirmed');
       console.log(`tests      ${cfg.verification.mode === 'manual' ? c.yellow('manual (orca verify T<id> per task)') : `auto, ${confirmed}`}${cfg.verification.exclusive ? '' : ', parallel'}`);
+    });
+
+  project
+    .command('remove <name>')
+    .description("stop orca knowing a project (its repository is never touched); refused while it has unfinished tasks. With task history it's archived and comes back if you add it again")
+    .option('--yes', 'without the interactive prompt')
+    .action(async (name: string, o: { yes?: boolean }) => {
+      const ctx = createContext();
+      const { row, cfg } = loadProject(ctx, name);
+      if (!o.yes && !(await confirm(`Remove ${row.name} (${cfg.repository}) from orca? The repository itself isn't touched.`))) {
+        console.log('not removed');
+        return;
+      }
+      const r = removeProject(ctx, row.name);
+      console.log(
+        r.how === 'deleted'
+          ? `${c.green('removed')} ${r.removed}: it had no tasks, so its config is deleted.`
+          : `${c.green('removed')} ${r.removed}: archived with its ${r.tasks} finished task(s); config moved to ${r.config}. Adding it again brings that history back.`,
+      );
+      console.log(c.dim(`${r.repository} is untouched. A running orca chat forgets it after a restart (orca chat -c).`));
     });
 
   project

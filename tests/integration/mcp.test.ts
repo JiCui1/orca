@@ -56,6 +56,7 @@ describe('MCP server', () => {
       'orca_preview_task',
       'orca_projects',
       'orca_reject_task',
+      'orca_remove_project',
       'orca_retry_task',
       'orca_session',
       'orca_status',

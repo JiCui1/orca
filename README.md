@@ -98,6 +98,7 @@ VERIFYING, project in manual test mode → BLOCKED verify_manual → orca verify
 | `orca project scan <dir>… [--dry-run]` | Register every git repo directly inside these folders (verify commands suggested per stack) |
 | `orca project alias <name> [aliases…] [-d text]` | Other names for a project (e.g. `nw` for northwind); `-d` = one-line description for the coordinator |
 | `orca project list` / `show <name>` | Projects and their config (names and aliases work everywhere `-p` is accepted) |
+| `orca project remove <name> [--yes]` | Orca forgets a project (the repository is untouched). Refused while it has unfinished tasks; with task history it's archived and comes back if you add it again. In chat: "remove X from orca" |
 | `orca project confirm-tests <name>` | Show which DB the tests use and confirm it (required before any test runs) |
 | `orca task add -p <project> -t <title> [-d] [-c] [--check spec]… [--scope glob]… [--priority n] [--agent] [--depends-on T3,T4]` | Queue a task. `--check "test:tests/FooTest.php totals include tax"` / `"smoke:homepage …"` / `"review:…"` / `"manual:…"`: a criterion and how it's checked; `--scope app/Billing/**`: where the change belongs |
 | `orca stop <id> -r <why>` | Cancel with a reason for the track record: unclear, wrong-approach, not-needed, too-big, or your words (panel **x** asks) |

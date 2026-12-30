@@ -1,6 +1,6 @@
 // MCP tools that register projects, when the human asks in orca chat:
 // add an existing repository, or set up a new one in a folder the human
-// listed in settings (projects.roots). Tests start in auto mode (on a test database orca makes sure of) and
+// listed in settings (projects.roots), or remove one from orca. Tests start in auto mode (on a test database orca makes sure of) and
 // test commands come from the repository's stack, never from the agent.
 // Nothing here commits work, pushes or confirms tests.
 
@@ -8,6 +8,7 @@ import { basename } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { createProject } from '../actions/project-create.ts';
+import { removeProject } from '../actions/project-remove.ts';
 import { addProjectFromChat } from '../actions/project-scan.ts';
 import type { ProjectConfig } from '../config/project-config.ts';
 import type { OrcaContext } from '../scheduler/context.ts';
@@ -70,5 +71,15 @@ export function registerProjectTools(server: McpServer, ctx: OrcaContext): void 
       const r = createProject(ctx, a);
       return { ...summary(r.cfg, r.configPath, r.verify), path: r.path, how: r.how, next: [...r.next, RESTART] };
     }),
+  );
+
+  server.registerTool(
+    'orca_remove_project',
+    {
+      description:
+        'Remove a project from orca, only when the human asks to remove that project by name (e.g. "remove mobile-agent from orca"); if the name is unclear, ask first. The repository folder is never touched. Refused while the project has unfinished tasks (queued, running, in review, waiting): list them and ask the human whether to cancel or finish them. A project that never had a task is deleted; one with task history is archived (hidden, its finished tasks kept) and comes back if added again.',
+      inputSchema: { name: NAME },
+    },
+    safe((a: { name: string }) => ({ ...removeProject(ctx, a.name), notes: ['Claude Code coordinator: restart orca chat (orca chat -c) so its project list drops it.'] })),
   );
 }

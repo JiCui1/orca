@@ -138,7 +138,7 @@ describe('human-only commands', () => {
   it('refuse inside agents and the coordinator', () => {
     expect(() => requireHuman('commit', { ORCA: '1' })).toThrow(/human decision/);
     expect(() => requireHuman('commit', { ORCA_COORDINATOR: '1' })).toThrow(/human decision/);
-    expect(() => requireHuman('project add', { ORCA_COORDINATOR: '1' })).toThrow(/ask the chat to add or set up the project/);
+    expect(() => requireHuman('project add', { ORCA_COORDINATOR: '1' })).toThrow(/ask the chat to add, set up or remove the project/);
     expect(() => requireHuman('commit', {})).not.toThrow();
   });
 
